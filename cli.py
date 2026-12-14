@@ -103,10 +103,11 @@ from rich.table import Table
 from rich.text import Text
 from rich.rule import Rule
 from rich import box
+from rich.markup import escape
 
 from main import Agent, AgentEvent, Config
 from agents.router import route_persona
-from tool_registry import get_all_tool_schemas
+from tool_registry import get_all_tool_schemas, set_approver
 
 # ─────────────────────────────────────────────
 #  Console & Style
@@ -181,7 +182,7 @@ def print_banner(persona: str, tool_count: int = 0, auto_routed: bool = False):
 def print_tool_call(tool_name: str, args: dict):
     icon = TOOL_ICONS.get(tool_name, "🔩")
     args_preview = ", ".join(
-        f"[dim]{k}[/dim]=[cyan]{str(v)[:40]}[/cyan]"
+        f"[dim]{k}[/dim]=[cyan]{escape(str(v)[:40])}[/cyan]"
         for k, v in args.items()
         if v is not None
     )
@@ -253,6 +254,33 @@ def print_tools_table(schemas: list):
         table.add_row(str(i), icon, name, desc)
 
     console.print(table)
+
+# ─────────────────────────────────────────────
+#  Tool Approval
+# ─────────────────────────────────────────────
+
+def _printable(value) -> str:
+    """Show control characters as escapes so a call can't hide part of itself."""
+    return "".join(
+        c if c.isprintable() or c in "\n\t" else repr(c)[1:-1]
+        for c in str(value)
+    )
+
+
+def approve_tool_call(tool_name: str, args: dict) -> bool:
+    """Show the full call and ask. Anything but y/yes is a rejection."""
+    console.print(Rule(f"[bold yellow]⚠ Approve {tool_name}?[/bold yellow]", style="yellow"))
+    for key, value in args.items():
+        console.print(f"{key}: {_printable(value)}", markup=False, highlight=False, emoji=False)
+    try:
+        ans = console.input("  [bold yellow]Allow? (y/N) ❯ [/bold yellow]")
+    except (EOFError, KeyboardInterrupt):
+        ans = ""
+    approved = ans.strip().lower() in ("y", "yes")
+    if not approved:
+        console.print("  [red]✗ Action rejected.[/red]")
+    return approved
+
 
 # ─────────────────────────────────────────────
 #  Question Tool Callback
@@ -397,17 +425,20 @@ async def main_loop(persona: str = "auto"):
             spinner = Spinner("dots2", text=f" [{color}]Thinking...[/{color}]")
             with Live(spinner, refresh_per_second=15, transient=True) as live:
 
+                def approve(tool_name, args):
+                    live.stop()     # the spinner would overwrite the prompt
+                    try:
+                        return approve_tool_call(tool_name, args)
+                    finally:
+                        live.start()
+
+                set_approver(approve)
+
                 for event in agent.chat(user_input):
 
                     if event.type == "tool_call":
                         live.stop()
                         print_tool_call(event.tool_name, event.tool_args or {})
-
-                        if event.tool_name in ["write_file", "edit_file"]:
-                            ans = await session.prompt_async("  [bold yellow]⚠ Allow this file modification? [Y/n] ❯ [/bold yellow]")
-                            if ans.strip().lower() in ["n", "no"]:
-                                event.content = "REJECTED"
-                                console.print("  [red]✗ Action rejected by user.[/red]")
 
                         live.start()
                         live.update(
