@@ -89,6 +89,12 @@ def grep_tool(
 
         rel_path = os.path.relpath(file_path, workspace_root)
 
+        # Same blocklist as read_file (.env, hidden files, symlinks out of root)
+        try:
+            resolve_path(file_path)
+        except SecurityError:
+            continue
+
         # Filter: Include
         if include and not any(fnmatch.fnmatch(rel_path, p) for p in include):
             continue
