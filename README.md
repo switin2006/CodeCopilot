@@ -21,7 +21,7 @@ CodeCopilot is an autonomous AI coding agent that lives in your terminal. It pla
 | 🧠 **Multi-agent** | An orchestrator agent spawns isolated worker agents for parallel sub-tasks |
 | 🎭 **Personas** | Auto-routes each request to a `coder`, `debugger`, or `default` persona |
 | ⚡ **13 Tools** | File I/O, shell, code execution, web search, glob/grep, planning, and more |
-| 🛡️ **Sandboxed** | Path traversal protection, secret-file blocklist, per-tool confirmation for writes |
+| 🛡️ **Sandboxed** | Path traversal protection, secret-file blocklist, approval required for writes, shell and Python |
 | 🌐 **Project-portable** | Run against any project folder via `--workdir` |
 | 🔌 **OpenAI-compatible** | Works with Cerebras, Groq, HF Router, Ollama — anything that speaks the OpenAI chat API |
 
@@ -139,15 +139,15 @@ Add the install dir to PATH so `codecopilot` works globally:
 | 📖 | `read_file` | Read a file with offset/limit |
 | ✍️  | `write_file` | Create or overwrite a file *(prompts for confirmation)* |
 | 🔧 | `edit_file` | Modify an existing file *(prompts for confirmation)* |
-| ⚡ | `bash_tool` | Run shell commands (sandboxed cwd) |
-| 🐍 | `code_exec` | Execute Python snippets in a subprocess |
+| ⚡ | `bash_tool` | Run shell commands *(prompts for confirmation)* |
+| 🐍 | `code_exec` | Execute Python snippets in a subprocess *(prompts for confirmation)* |
 | 🌐 | `web_search` | Search the web via DuckDuckGo |
 | 🌍 | `fetch_url` | Fetch and extract text from a URL |
 | 🗺️  | `plan` | Create / track a structured execution plan |
 | ❓ | `question_tool` | Ask the user a clarifying question |
 | 🤖 | `spawn_agent` | Delegate a sub-task to an isolated worker agent |
 
-Tools that modify files (`write_file`, `edit_file`) always pause for `[Y/n]` confirmation.
+Tools that modify files or run code (`write_file`, `edit_file`, `bash_tool`, `code_exec`) always pause for `[y/N]` confirmation, including when a worker calls them.
 
 ---
 
@@ -224,7 +224,7 @@ flowchart LR
 
 - **Path sandbox.** All file tools resolve paths against the project root and reject anything outside it (path traversal, symlink attacks).
 - **Sensitive files blocked.** `.env`, `.git/`, `id_rsa`, hidden dotfiles — read or write attempts fail at the tool layer.
-- **Confirmation gate.** `write_file` and `edit_file` prompt the user for `[Y/n]` before applying changes.
+- **Confirmation gate.** `write_file`, `edit_file`, `bash_tool` and `code_exec` prompt for `[y/N]` before running, for the orchestrator and for workers. An approved command is **not** sandboxed: it can do anything your account can, so read it before approving.
 - **No spawn recursion.** Workers cannot spawn further workers, preventing infinite agent trees.
 - **Turn limits.** Orchestrator: 20 turns. Workers: 15 turns. Hard caps prevent runaway loops.
 

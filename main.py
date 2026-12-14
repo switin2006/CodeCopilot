@@ -197,30 +197,17 @@ class Agent:
 
                 # Emit tool_call events (all upfront so CLI can show them)
                 for tc in tool_calls_data:
-                    event = AgentEvent(
+                    yield AgentEvent(
                         type="tool_call",
                         content="Executing tool...",
                         tool_name=tc["name"],
                         tool_id=tc["call_id"],
                         tool_args=tc["args"],
                     )
-                    yield event
-                    if event.content == "REJECTED":
-                        tc["rejected"] = True
 
-                # Execute allowed tools (in parallel if multiple, sequential if one)
-                results = {}
-                active_tcs = [tc for tc in tool_calls_data if not tc.get("rejected")]
-                if active_tcs:
-                    results.update(self._execute_parallel(active_tcs))
-
-                # Inject failure results for rejected tools
-                for tc in tool_calls_data:
-                    if tc.get("rejected"):
-                        results[tc["call_id"]] = json.dumps({
-                            "status": "failed",
-                            "error": "User rejected this tool call."
-                        })
+                # Execute tools (in parallel if multiple, sequential if one).
+                # execute_tool_call asks for approval where needed.
+                results = self._execute_parallel(tool_calls_data)
 
                 # Emit results and add to memory IN ORIGINAL ORDER
                 # (API requires tool results to match the order of tool_calls)
