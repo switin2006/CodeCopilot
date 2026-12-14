@@ -1,8 +1,10 @@
 import os
+import json
 import importlib
 import inspect
 import sys
 import logging
+import threading
 from typing import List, Dict, Callable, Any
 
 logger = logging.getLogger(__name__)
@@ -86,6 +88,17 @@ def get_tool_map(refresh: bool = False) -> Dict[str, Callable]:
     _scan_and_load_tools(force_reload=refresh)
     return _TOOL_CACHE["map"]
 
+# Tools that can change files or run code. Every call needs the user's approval.
+CONFIRM_TOOLS = {"write_file", "edit_file", "bash_tool", "code_exec"}
+
+_approver = None
+_approval_lock = threading.Lock()   # one prompt at a time across parallel calls
+
+def set_approver(approver: Callable[[str, dict], bool]) -> None:
+    """Register the UI callback that asks the user to approve a tool call."""
+    global _approver
+    _approver = approver
+
 def execute_tool_call(tool_name: str, tool_args: dict) -> str:
     """
     Safely executes a tool by name with the provided arguments.
@@ -101,6 +114,14 @@ def execute_tool_call(tool_name: str, tool_args: dict) -> str:
     if tool_name not in tool_map:
         return f"Error: Tool '{tool_name}' not found. Please use one of the provided tools."
     
+    # Gate here so the orchestrator and workers share one check.
+    # With no approver registered, these tools are refused.
+    if tool_name in CONFIRM_TOOLS:
+        with _approval_lock:
+            approved = _approver is not None and _approver(tool_name, tool_args) is True
+        if not approved:
+            return json.dumps({"status": "failed", "error": "User rejected this tool call."})
+
     # 3. Get the function
     func = tool_map[tool_name]
     
