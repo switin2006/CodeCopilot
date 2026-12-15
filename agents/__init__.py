@@ -1,5 +1,5 @@
 """
-Multi-agent system for CodeCopilot.
+Multi-agent system for Ouro.
 
 Components:
     router.py   — fast keyword-based persona classifier (no API call)

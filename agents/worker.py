@@ -46,7 +46,7 @@ class WorkerAgent:
         api_key = hf_token or Config.OPENAI_API_KEY
         if not api_key:
             raise ValueError(
-                "No API key found. Set HF_TOKEN (or OPENAI_API_KEY) in your .env file."
+                "No API key found. Set CEREBRAS_API_KEY (or OPENAI_API_KEY) in your .env file."
             )
 
         self.client = OpenAI(

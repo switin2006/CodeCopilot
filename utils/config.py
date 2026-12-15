@@ -1,5 +1,5 @@
 """
-Central configuration and shared dataclasses for CodeCopilot.
+Central configuration and shared dataclasses for Ouro.
 
 Kept separate from main.py so that agents/worker.py and tools/spawn_agent.py
 can import Config and AgentEvent without creating circular imports.
@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Any, Optional, Dict, List
 from dotenv import load_dotenv
 
-# Load .env file explicitly from the CodeCopilot root directory
+# Load .env file explicitly from the Ouro root directory
 _root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 load_dotenv(os.path.join(_root_dir, ".env"))
 
