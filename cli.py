@@ -1,11 +1,11 @@
 """
-CodeCopilot CLI entry point.
+Ouro CLI entry point.
 
-Supports running against any project directory, not just CodeCopilot itself:
+Supports running against any project directory, not just Ouro itself:
 
-    codecopilot                            # operate on current directory
-    codecopilot --workdir D:/my-project    # operate on a different project
-    codecopilot -C ../other-repo           # short form
+    ouro                            # operate on current directory
+    ouro --workdir D:/my-project    # operate on a different project
+    ouro -C ../other-repo           # short form
 
 The --workdir flag MUST be parsed before importing the agent stack, because
 utils/secure_fs.py snapshots PROJECT_ROOT from os.getcwd() at import time.
@@ -52,9 +52,9 @@ def _early_parse_workdir() -> tuple:
 
 _workdir = _early_parse_workdir()
 
-# Resolve CodeCopilot's own install dir so we can find its .env later,
+# Resolve Ouro's own install dir so we can find its .env later,
 # regardless of where the user launches from.
-_CODECOPILOT_DIR = os.path.dirname(os.path.abspath(__file__))
+_INSTALL_DIR = os.path.dirname(os.path.abspath(__file__))
 
 if _workdir:
     target_abs = os.path.abspath(os.path.expanduser(_workdir))
@@ -63,15 +63,15 @@ if _workdir:
               file=sys.stderr)
         sys.exit(2)
     os.chdir(target_abs)
-    print(f"[CodeCopilot] Working in: {target_abs}")
+    print(f"[Ouro] Working in: {target_abs}")
 
-# Load .env from CodeCopilot's install dir FIRST so HF_TOKEN is found
+# Load .env from Ouro's install dir FIRST so the API key is found
 # even if the user's project folder doesn't have its own .env.
 # Then load the project's .env (if any) to allow per-project overrides.
 try:
     from dotenv import load_dotenv
     _project_env = os.path.join(os.getcwd(), ".env")
-    _install_env = os.path.join(_CODECOPILOT_DIR, ".env")
+    _install_env = os.path.join(_INSTALL_DIR, ".env")
     if os.path.exists(_install_env):
         load_dotenv(_install_env, override=False)
     if os.path.exists(_project_env) and os.path.abspath(_project_env) != os.path.abspath(_install_env):
@@ -80,9 +80,9 @@ try:
 except Exception:
     pass
 
-# Make sure CodeCopilot's own modules are importable even when cwd is elsewhere.
-if _CODECOPILOT_DIR not in sys.path:
-    sys.path.insert(0, _CODECOPILOT_DIR)
+# Make sure Ouro's own modules are importable even when cwd is elsewhere.
+if _INSTALL_DIR not in sys.path:
+    sys.path.insert(0, _INSTALL_DIR)
 
 # ─────────────────────────────────────────────
 #  Now safe to import the rest
@@ -123,12 +123,11 @@ prompt_style = Style.from_dict({
 # ─────────────────────────────────────────────
 
 BANNER = r"""
-  ____          _        ____            _ _       _
- / ___|___   __| | ___  / ___|___  _ __ (_) | ___ | |_
-| |   / _ \ / _` |/ _ \| |   / _ \| '_ \| | |/ _ \| __|
-| |__| (_) | (_| |  __/| |__| (_) | |_) | | | (_) | |_
- \____\___/ \__,_|\___| \____\___/| .__/|_|_|\___/ \__|
-                                  |_|
+    ___    _   _   ____     ___
+   / _ \  | | | | |  _ \   / _ \
+  | | | | | | | | | |_) | | | | |
+  | |_| | | |_| | |  _ <  | |_| |
+   \___/   \___/  |_| \_\  \___/
 """
 
 TOOL_ICONS = {
@@ -141,9 +140,6 @@ TOOL_ICONS = {
     "grep_tool":        "🔎",
     "web_search":       "🌐",
     "fetch_url":        "🌍",
-    "memory":           "🧠",
-    "todo":             "📋",
-    "notebook":         "📓",
     "question_tool":    "❓",
     "plan":             "🗺️ ",
     "code_exec":        "🐍",
@@ -174,7 +170,7 @@ def print_banner(persona: str, tool_count: int = 0, auto_routed: bool = False):
             f"[bold white]/tools[/bold white] to list tools  •  "
             f"[bold white]exit[/bold white] to quit[/dim]",
             border_style=color,
-            title=f"[bold {color}]✦ CodeCopilot ✦[/bold {color}]",
+            title=f"[bold {color}]◯ Ouro ◯[/bold {color}]",
         )
     )
 
@@ -229,7 +225,7 @@ def print_help():
     table.add_row("/clear",             "Clear conversation history")
     table.add_row("/persona <name>",    "Switch persona: coder | debugger | default")
     table.add_row("/cwd",               "Show current working directory")
-    table.add_row("exit / quit",        "Exit CodeCopilot")
+    table.add_row("exit / quit",        "Exit Ouro")
     console.print(table)
 
 
@@ -322,8 +318,7 @@ async def main_loop(persona: str = "auto"):
         except Exception as e:
             console.print(f"[bold red]Initialization Error:[/bold red] {e}")
             console.print(
-                "[dim]Tip: make sure HF_TOKEN is set in your .env file. "
-                "Get a free token at https://huggingface.co/settings/tokens[/dim]"
+                "[dim]Tip: Set your API key (e.g. CEREBRAS_API_KEY) in the .env file in Ouro's install folder.[/dim]"
             )
             return
 
@@ -413,8 +408,7 @@ async def main_loop(persona: str = "auto"):
                 except Exception as e:
                     console.print(f"[bold red]Initialization Error:[/bold red] {e}")
                     console.print(
-                        "[dim]Tip: make sure HF_TOKEN is set in your .env file. "
-                        "Get a free token at https://huggingface.co/settings/tokens[/dim]"
+                        "[dim]Tip: Set your API key (e.g. CEREBRAS_API_KEY) in the .env file in Ouro's install folder.[/dim]"
                     )
                     continue
 
@@ -529,13 +523,13 @@ async def main_loop(persona: str = "auto"):
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="CodeCopilot — Agentic AI Coding Assistant",
+        description="Ouro — a terminal coding agent built to improve itself",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
-            "  codecopilot                              # use current directory\n"
-            "  codecopilot --workdir D:\\my-project     # operate on another project\n"
-            "  codecopilot -C ..\\other-repo --persona coder\n"
+            "  ouro                              # use current directory\n"
+            "  ouro --workdir D:\\my-project     # operate on another project\n"
+            "  ouro -C ..\\other-repo --persona coder\n"
             "\n"
             "Personas:\n"
             "  --persona auto     # routes per message (default)\n"

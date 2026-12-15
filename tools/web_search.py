@@ -30,7 +30,7 @@ def _ddg_query(query: str, num_results: int, region: str) -> list[dict]:
     })
     url = f"{_DDGO_URL}?{params}"
 
-    req = urllib.request.Request(url, headers={"User-Agent": "CodeCopilot/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Ouro/1.0"})
     with urllib.request.urlopen(req, timeout=_DEFAULT_TIMEOUT) as resp:
         data = json.loads(resp.read().decode("utf-8"))
 
