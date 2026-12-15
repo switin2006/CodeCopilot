@@ -123,9 +123,8 @@ def plan(
     reason: Optional[str] = None,
 ) -> str:
     """
-    Structured execution planner. Use this BEFORE starting any multi-step task.
-    Unlike 'todo' (a flat list), 'plan' enforces: phases, step ordering,
-    dependencies between steps, and persona assignment per step.
+    Structured execution planner with ordered steps and progress tracking.
+    Use this BEFORE starting any multi-step task.
 
     MANDATORY USAGE RULES:
     1. For ANY task with 3+ steps: call plan(action='create') FIRST.
