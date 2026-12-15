@@ -20,9 +20,9 @@ __all__ = ["Agent", "AgentEvent", "Config"]
 
 class Agent:
     """
-    Main orchestrator agent (Hugging Face Inference Edition).
+    Main orchestrator agent.
 
-    Uses Qwen3-Coder-480B (or any OpenAI-compatible model) for native
+    Uses any OpenAI-compatible chat model for native
     function calling and code reasoning. Tools execute in parallel when
     the model returns multiple tool calls in one turn.
     """
@@ -34,7 +34,7 @@ class Agent:
     ):
         """
         Args:
-            hf_token: Optional override for the Hugging Face token.
+            hf_token: Optional API key override.
             persona:  'coder' | 'debugger' | 'default'. Overrides Config.PERSONA.
         """
         self.persona = persona or Config.PERSONA
@@ -42,11 +42,10 @@ class Agent:
         api_key = hf_token or Config.OPENAI_API_KEY
         if not api_key:
             raise ValueError(
-                "No API key found. Set HF_TOKEN (or OPENAI_API_KEY) in your .env file. "
-                "Get a free token at https://huggingface.co/settings/tokens"
+                "No API key found. Set CEREBRAS_API_KEY (or OPENAI_API_KEY) in your .env file."
             )
 
-        # Connect to the OpenAI-compatible endpoint (HF Router by default).
+        # Connect to the OpenAI-compatible endpoint (Cerebras by default).
         self.client = OpenAI(
             base_url=Config.OPENAI_BASE_URL,
             api_key=api_key,
