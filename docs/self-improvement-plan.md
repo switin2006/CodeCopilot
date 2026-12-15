@@ -1,6 +1,6 @@
-# Self-Improving CodeCopilot: Project Plan
+# Self-Improving Ouro: Project Plan
 
-An AlphaEvolve-style loop that evolves CodeCopilot's own prompts, and later its tools, and keeps only changes that measurably improve task success.
+An AlphaEvolve-style loop that evolves Ouro's own prompts, and later its tools, and keeps only changes that measurably improve task success.
 
 **Estimated time:** about 5 weeks part-time. Each phase ends with something that works on its own.
 
@@ -27,7 +27,7 @@ An AlphaEvolve-style loop that evolves CodeCopilot's own prompts, and later its 
 ## Project layout
 
 ```
-CodeCopilot/
+Ouro/
 ├── eval/                      # agent can never read or edit this
 │   ├── tasks/<task_id>/
 │   │   ├── task.md            # what the agent is told
@@ -51,9 +51,9 @@ CodeCopilot/
 
 ## Phase 0: Fix what would distort the scores (1–2 days)
 
-- [ ] Fix history trimming in `utils/context.py` so it never keeps a tool result without its tool call.
-- [ ] Remove `todo`, `notebook` and `memory` from the prompts, since those tools don't exist.
-- [ ] Make `edit_file` replace a given piece of text instead of rewriting the whole file, and return a diff.
+- [x] Fix history trimming in `utils/context.py` so it never keeps a tool result without its tool call.
+- [x] Remove `todo`, `notebook` and `memory` from the prompts, since those tools don't exist.
+- [x] Make `edit_file` replace a given piece of text instead of rewriting the whole file, and return a diff.
 
 **Done when:** a 20-turn session runs without API errors.
 
@@ -72,7 +72,7 @@ CodeCopilot/
 
 ## Phase 2: Headless runner in Docker (3–4 days)
 
-- [ ] `run_task.py` copies `repo/` in, drives `Agent.chat()`, auto-approves tools only when `CODECOPILOT_SANDBOX=1`, then copies `tests/` in and runs pytest.
+- [ ] `run_task.py` copies `repo/` in, drives `Agent.chat()`, auto-approves tools only when `OURO_SANDBOX=1`, then copies `tests/` in and runs pytest.
 - [ ] Run one container per task, with no network except the model API, and limits on CPU, memory and time.
 - [ ] Record pass/fail, turns, tool calls, input and output tokens, time taken and the full transcript.
 - [ ] `run_suite.py` runs tasks one after another, retries on 429 errors, and writes `results/<run_id>.csv`.
@@ -84,7 +84,7 @@ CodeCopilot/
 ## Phase 3: Make prompts editable as data (1–2 days)
 
 - [ ] Move the persona prompts into `variants/<id>/prompts.json`.
-- [ ] `CODECOPILOT_VARIANT=<id>` picks which one runs, with `gen_000` as the baseline.
+- [ ] `OURO_VARIANT=<id>` picks which one runs, with `gen_000` as the baseline.
 - [ ] Check that the file is valid JSON, has the required keys, and is under a size limit.
 
 **Done when:** the baseline variant scores the same as Phase 2.
