@@ -23,7 +23,7 @@
 
 **Ouro** is an autonomous coding agent that runs in your terminal. It plans work, reads and edits files, runs code, searches the web and hands sub-tasks to worker agents, using 13 native function-calling tools. Every file write, shell command and code run waits for your approval.
 
-The next step is making it **improve itself**: an AlphaEvolve-style loop that proposes changes to Ouro's own prompts and tools, tests them on a benchmark, and keeps only the changes that measurably help. See the [roadmap](#roadmap-self-improvement).
+The next step is making it **improve itself**: a reflective loop where Ouro reads its own failed runs, proposes a fix to its prompts and tools, tests it on a benchmark, and keeps only the changes that measurably help. See the [roadmap](#roadmap-self-improvement).
 
 > **Why "Ouro"?** It's short for *ouroboros*, the snake that eats its own tail: a loop that feeds on its own output.
 
@@ -183,10 +183,10 @@ The full plan is in **[docs/self-improvement-plan.md](docs/self-improvement-plan
 | Phase | What | Status |
 |---|---|:---:|
 | 0 | Fix bugs that would distort scores; add tests | ✅ Done |
-| 1 | Task set: ~30 small coding tasks with hidden tests | ⏳ Next |
+| 1 | Task set: 16 small coding tasks with hidden tests | ⏳ Next |
 | 2 | Headless runner in Docker, baseline score | ⬜ |
 | 3 | Prompts stored as editable variants | ⬜ |
-| 4 | AlphaEvolve-style loop: variant pool, proposer, staged evaluation | ⬜ |
+| 4 | Reflective loop (GEPA-style): learn from failed runs, keep what helps | ⬜ |
 | 5 | Evolve tool code too (optional) | ⬜ |
 | 6 | Held-out evaluation, charts and write-up | ⬜ |
 
