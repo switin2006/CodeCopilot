@@ -1,8 +1,8 @@
-"""Check the task set: every task must fail on its starting code and pass with its reference solution.
+"""Check the smoke tasks: every task must fail on its starting code and pass with its reference solution.
 
 Usage:
-    python eval/verify_tasks.py            # all tasks
-    python eval/verify_tasks.py slugify    # selected tasks
+    python eval/smoke/verify_tasks.py            # all tasks
+    python eval/smoke/verify_tasks.py slugify    # selected tasks
 """
 
 import sys
@@ -12,23 +12,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from tasks_lib import (  # noqa: E402
-    REQUIRED_PARTS, TASKS_DIR, apply_solution, copy_repo, load_splits, run_hidden_tests, task_ids,
+    REQUIRED_PARTS, TASKS_DIR, apply_solution, copy_repo, run_hidden_tests, task_ids,
 )
-
-
-def check_splits():
-    splits = load_splits()
-    training, heldout = set(splits["training"]), set(splits["heldout"])
-    problems = []
-    if training & heldout:
-        problems.append(f"in both splits: {sorted(training & heldout)}")
-    missing = set(task_ids()) - training - heldout
-    if missing:
-        problems.append(f"in no split: {sorted(missing)}")
-    unknown = (training | heldout) - set(task_ids())
-    if unknown:
-        problems.append(f"in a split but no task folder: {sorted(unknown)}")
-    return problems
 
 
 def verify(task_id):
@@ -55,9 +40,6 @@ def verify(task_id):
 
 def main(argv):
     ids = argv or task_ids()
-    split_problems = check_splits()
-    for problem in split_problems:
-        print(f"splits.json: {problem}")
     failed = 0
     for task_id in ids:
         problems = verify(task_id)
@@ -66,7 +48,7 @@ def main(argv):
             print("      " + problem.replace("\n", "\n      "))
         failed += bool(problems)
     print(f"\n{len(ids) - failed}/{len(ids)} tasks verified")
-    return 1 if failed or split_problems else 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

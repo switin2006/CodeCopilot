@@ -1,7 +1,7 @@
-"""Checks on the evaluation task set in eval/.
+"""Checks on the smoke tasks in eval/smoke/.
 
 The fast tests check structure. The full check (starting code fails, reference solution passes)
-runs pytest once per task twice, so it only runs when OURO_VERIFY_TASKS=1.
+runs pytest twice per task, so it only runs when OURO_VERIFY_TASKS=1.
 """
 
 import os
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "eval"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "eval" / "smoke"))
 
 import tasks_lib  # noqa: E402
 import verify_tasks  # noqa: E402
@@ -18,19 +18,10 @@ import verify_tasks  # noqa: E402
 TASK_IDS = tasks_lib.task_ids()
 
 
-def test_task_count_and_splits():
-    splits = tasks_lib.load_splits()
+def test_task_count_and_kinds():
     assert len(TASK_IDS) == 16
-    assert len(splits["training"]) == 10
-    assert len(splits["heldout"]) == 6
-    assert verify_tasks.check_splits() == []
-
-
-def test_splits_mix_kinds():
-    splits = tasks_lib.load_splits()
-    for name in ("training", "heldout"):
-        kinds = {tasks_lib.load_meta(t)["kind"] for t in splits[name]}
-        assert kinds == {"bugfix", "feature"}, name
+    kinds = {tasks_lib.load_meta(t)["kind"] for t in TASK_IDS}
+    assert kinds == {"bugfix", "feature"}
 
 
 @pytest.mark.parametrize("task_id", TASK_IDS)

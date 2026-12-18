@@ -16,6 +16,7 @@ build/
 venv/
 env/
 .venv/
+.venv-eval/
 
 # ── Agent Runtime Data (do NOT commit — user-specific state) ──────
 memory_store.json
