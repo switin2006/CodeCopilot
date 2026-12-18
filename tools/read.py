@@ -45,16 +45,16 @@ def _is_binary_file(filepath: str) -> bool:
 @tool
 def read_file(file_path: str, offset: int = 0, limit: int = DEFAULT_READ_LIMIT) -> str:
     """
-    Reads a file from the local filesystem. Returns structured JSON.
-    
+    Reads a text file with line numbers. For large files, read the part you need
+    using offset and limit instead of the whole file.
+
     :param file_path: Relative path to the file.
     :param offset: Line number to start reading from (0-indexed).
     :param limit: Max number of lines to read.
     """
     result = {
         "status": "failed",
-        "output": "",           
-        "raw_content": "",      
+        "output": "",
         "file_path": file_path,
         "total_lines": 0,
         "read_lines": 0,
@@ -110,7 +110,6 @@ def read_file(file_path: str, offset: int = 0, limit: int = DEFAULT_READ_LIMIT) 
         target_lines = all_lines[start_idx:end_idx]
         
         formatted_lines = []
-        raw_lines = []
         bytes_count = 0
         
         for i, line in enumerate(target_lines):
@@ -125,13 +124,11 @@ def read_file(file_path: str, offset: int = 0, limit: int = DEFAULT_READ_LIMIT) 
                 break
             
             bytes_count += line_cost
-            raw_lines.append(clean_line)
             
             line_num = start_idx + i + 1
             formatted_lines.append(f"{line_num:05d}| {clean_line}")
 
         result["read_lines"] = len(formatted_lines)
-        result["raw_content"] = "\n".join(raw_lines)
         result["status"] = "success"
 
         # 5. Construct LLM Output

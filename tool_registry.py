@@ -88,6 +88,16 @@ def get_tool_map(refresh: bool = False) -> Dict[str, Callable]:
     _scan_and_load_tools(force_reload=refresh)
     return _TOOL_CACHE["map"]
 
+def get_agent_tool_schemas(exclude=(), refresh: bool = False) -> List[Dict[str, Any]]:
+    """Schemas the model is offered: every tool except those excluded or disabled in config."""
+    from utils.config import Config
+
+    hidden = set(exclude) | set(Config.DISABLED_TOOLS)
+    return [
+        s for s in get_all_tool_schemas(refresh=refresh)
+        if s.get("function", {}).get("name") not in hidden
+    ]
+
 # Tools that can change files or run code. Every call needs the user's approval.
 CONFIRM_TOOLS = {"write_file", "edit_file", "bash_tool", "code_exec"}
 
@@ -98,6 +108,88 @@ def set_approver(approver: Callable[[str, dict], bool]) -> None:
     """Register the UI callback that asks the user to approve a tool call."""
     global _approver
     _approver = approver
+
+
+_question_handler = None
+
+def set_question_handler(handler: Callable[[List[str]], List[str]]) -> None:
+    """Register the UI callback that asks the user questions for question_tool."""
+    global _question_handler
+    _question_handler = handler
+
+
+def ask_user(questions: List[str]):
+    """Ask through the registered UI. Returns None when no user is available."""
+    if _question_handler is None:
+        return None
+    with _approval_lock:
+        return _question_handler(questions)
+
+
+# ──────────────────────────────────────────────────────────────
+#  What the model sees
+# ──────────────────────────────────────────────────────────────
+
+def shorten(text: str, limit: int) -> str:
+    """Keep the start and end of long text, with a note on what was cut."""
+    if len(text) <= limit:
+        return text
+    head = int(limit * 0.6)
+    tail = limit - head
+    cut = len(text) - head - tail
+    return (
+        text[:head]
+        + f"\n\n... [{cut} characters omitted. Narrow the command or read a smaller range to see them.] ...\n\n"
+        + text[-tail:]
+    )
+
+
+def format_for_model(tool_name: str, raw: str, limit: int = None) -> str:
+    """
+    Turn a tool's JSON result into plain text for the model.
+
+    Tools return JSON so the CLI can show badges and diffs. The model reads
+    better from plain text: no escaped newlines, no duplicated fields.
+    """
+    from utils.config import Config
+
+    limit = limit or Config.MAX_TOOL_OUTPUT_CHARS
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return shorten(str(raw), limit)
+    if not isinstance(data, dict):
+        return shorten(str(raw), limit)
+
+    error = data.get("error")
+    if "exit_code" in data and ("stdout" in data or "stderr" in data):
+        parts = [f"exit code: {data.get('exit_code')}"]
+        if error:
+            parts.append(f"error: {error}")
+        if data.get("stdout"):
+            parts.append(f"stdout:\n{data['stdout']}")
+        if data.get("stderr"):
+            parts.append(f"stderr:\n{data['stderr']}")
+        if not data.get("stdout") and not data.get("stderr"):
+            parts.append("(no output)")
+        text = "\n".join(parts)
+    elif data.get("output"):
+        text = str(data["output"])
+        if error and str(error) not in text:
+            text = f"Error: {error}\n{text}"
+    elif error:
+        text = f"Error: {error}"
+    else:
+        lines = []
+        for key, value in data.items():
+            if key in ("raw_content",) or value in (None, "", [], {}):
+                continue
+            if isinstance(value, str) and "\n" in value:
+                lines.append(f"{key}:\n{value}")
+            else:
+                lines.append(f"{key}: {value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)}")
+        text = "\n".join(lines) or "(no output)"
+    return shorten(text, limit)
 
 def execute_tool_call(tool_name: str, tool_args: dict) -> str:
     """

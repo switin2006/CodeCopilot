@@ -31,12 +31,29 @@ def glob_tool(pattern: str, exclude: Optional[str] = None) -> str:
         result["output"] = result["error"]
         return json.dumps(result)
 
+    # Patterns must stay inside the project: no absolute paths, no '..'.
+    parts = pattern.replace("\\", "/").split("/")
+    if os.path.isabs(pattern) or pattern.startswith(("/", "\\")) or ".." in parts or os.path.splitdrive(pattern)[0]:
+        result["error"] = "Pattern must be relative to the project and must not contain '..'."
+        result["output"] = result["error"]
+        return json.dumps(result)
+
     try:
         # 2. Execute Glob
         # recursive=True allows ** to work
         # root_dir  makes the glob relative to that dir
         raw_matches = glob.glob(pattern, recursive=True, root_dir=search_root)
-        
+
+        # Drop anything the sandbox blocks (outside the project, .env, .git, ...)
+        allowed = []
+        for m in raw_matches:
+            try:
+                resolve_path(m)
+                allowed.append(m)
+            except SecurityError:
+                continue
+        raw_matches = allowed
+
         # 3. Apply Exclusion
         if exclude:
             raw_matches = [m for m in raw_matches if not fnmatch.fnmatch(m, exclude)]

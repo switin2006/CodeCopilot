@@ -1,0 +1,227 @@
+"""Tests for the agent loop, tool output formatting, run logs and the smaller tool fixes."""
+import json
+import os
+from types import SimpleNamespace as NS
+
+import pytest
+
+import agents.core
+import main
+import tool_registry
+from agents.worker import WorkerAgent
+from tool_registry import format_for_model, shorten
+from utils.config import Config, _env_int
+from utils.prompts import PROMPT_TEMPLATES
+
+
+def tool_message(*names):
+    calls = [NS(id=f"{n}-{i}", function=NS(name=n, arguments="{}")) for i, n in enumerate(names)]
+    return NS(content=None, tool_calls=calls)
+
+
+def response(message, usage=None):
+    return NS(choices=[NS(message=message, finish_reason="stop")], usage=usage)
+
+
+# ── Tool output the model sees ─────────────────────────────────────
+
+def test_bash_result_becomes_plain_text():
+    raw = json.dumps({"stdout": "line 1\nline 2", "stderr": "warn", "exit_code": 1, "error": None})
+    text = format_for_model("bash_tool", raw)
+    assert text == "exit code: 1\nstdout:\nline 1\nline 2\nstderr:\nwarn"
+
+
+def test_output_field_is_used_without_json():
+    raw = json.dumps({"status": "success", "output": "a\nb", "matches": ["x"] * 50})
+    assert format_for_model("grep_tool", raw) == "a\nb"
+
+
+def test_error_is_shown():
+    raw = json.dumps({"status": "failed", "error": "User rejected this tool call."})
+    assert format_for_model("write_file", raw) == "Error: User rejected this tool call."
+
+
+def test_plain_string_passes_through():
+    assert format_for_model("x", "Error: Tool 'x' not found.") == "Error: Tool 'x' not found."
+
+
+def test_long_output_keeps_start_and_end():
+    text = "START" + "m" * 50_000 + "END"
+    short = shorten(text, 1000)
+    assert short.startswith("START") and short.endswith("END")
+    assert "characters omitted" in short
+    assert len(short) < 1200
+
+
+def test_read_file_has_no_duplicate_content(sandbox):
+    (sandbox / "a.py").write_text("x = 1\n", encoding="utf-8")
+    from tools.read import read_file
+    result = json.loads(read_file("a.py"))
+    assert "raw_content" not in result
+    assert "00001| x = 1" in result["output"]
+
+
+# ── The agent loop ─────────────────────────────────────────────────
+
+def make_agent(monkeypatch, replies, max_turns=None):
+    """An agent whose model returns `replies` in order, and whose tools return 'ok'."""
+    agent = main.Agent(client=object(), log=False, max_turns=max_turns)
+    calls = []
+
+    def fake_llm(messages=None, use_tools=True):
+        calls.append({"messages": messages, "use_tools": use_tools})
+        return replies[min(len(calls), len(replies)) - 1]
+
+    monkeypatch.setattr(agent, "_call_llm_with_retry", fake_llm)
+    monkeypatch.setattr(agents.core, "execute_tool_call",
+                        lambda name, args: json.dumps({"status": "success", "output": f"{name} ok"}))
+    return agent, calls
+
+
+def test_tool_results_reach_the_model_as_text(monkeypatch):
+    agent, _ = make_agent(monkeypatch, [response(tool_message("grep_tool")),
+                                        response(NS(content="done", tool_calls=None))])
+    events = list(agent.chat("find it"))
+    assert [e.type for e in events] == ["tool_call", "tool_result", "answer", "stats"]
+    assert events[1].content.startswith("{")                       # UI still gets JSON
+    assert agent.memory.messages[-2]["content"] == "grep_tool ok"  # model gets text
+
+
+def test_step_limit_asks_for_a_summary(monkeypatch):
+    looping = response(tool_message("read_file"))
+    summary = response(NS(content="I read files; the fix is not done.", tool_calls=None))
+    agent, calls = make_agent(monkeypatch, [looping, looping, looping, summary], max_turns=3)
+    events = list(agent.chat("big task"))
+    types = [e.type for e in events]
+    assert "info" in types
+    assert types[-2:] == ["answer", "stats"]
+    assert "step limit (3 steps)" in events[-2].content
+    assert "the fix is not done" in events[-2].content
+    assert calls[-1]["use_tools"] is False
+    assert "step limit" in calls[-1]["messages"][-1]["content"]
+
+
+def test_stats_total_tokens_and_cost(monkeypatch):
+    usage = NS(prompt_tokens=100, completion_tokens=20, model_extra={"cost": 0.002})
+    agent, _ = make_agent(monkeypatch, [response(tool_message("list_files", "grep_tool"), usage),
+                                        response(NS(content="done", tool_calls=None), usage)])
+    stats = list(agent.chat("look"))[-1].content
+    assert stats["model_calls"] == 2
+    assert stats["tool_calls"] == 2
+    assert stats["prompt_tokens"] == 200
+    assert stats["completion_tokens"] == 40
+    assert stats["cost"] == pytest.approx(0.004)
+    assert agent.session_usage.prompt_tokens == 200
+
+
+def test_cost_is_none_when_provider_does_not_report_it(monkeypatch):
+    agent, _ = make_agent(monkeypatch, [response(NS(content="hi", tool_calls=None),
+                                                 NS(prompt_tokens=5, completion_tokens=1))])
+    assert list(agent.chat("hi"))[-1].content["cost"] is None
+
+
+def test_set_persona_keeps_conversation(monkeypatch):
+    agent, _ = make_agent(monkeypatch, [response(NS(content="answer", tool_calls=None))])
+    list(agent.chat("first"))
+    agent.set_persona("debugger")
+    assert agent.persona == "debugger"
+    assert agent.memory.messages[0]["content"] == PROMPT_TEMPLATES["debugger"]
+    assert [m["content"] for m in agent.memory.messages[1:]] == ["first", "answer"]
+
+
+def test_run_log_records_the_session(monkeypatch, tmp_path):
+    monkeypatch.setattr(Config, "RUN_LOG_DIR", str(tmp_path))
+    agent = main.Agent(client=object())
+    replies = iter([response(tool_message("grep_tool"), NS(prompt_tokens=7, completion_tokens=3)),
+                    response(NS(content="done", tool_calls=None))])
+    monkeypatch.setattr(agent, "_call_llm_with_retry", lambda **kw: next(replies))
+    monkeypatch.setattr(agents.core, "execute_tool_call", lambda n, a: '{"output": "found"}')
+    list(agent.chat("search"))
+
+    files = os.listdir(tmp_path)
+    assert len(files) == 1 and files[0].endswith(".jsonl")
+    events = [json.loads(line) for line in open(tmp_path / files[0], encoding="utf-8")]
+    kinds = [e["event"] for e in events]
+    assert kinds == ["session_start", "request", "model_call", "tool_result",
+                     "model_call", "answer", "request_done"]
+    assert events[2]["prompt_tokens"] == 7
+    assert events[3]["name"] == "grep_tool" and events[3]["content"] == "found"
+
+
+def test_run_log_can_be_turned_off(monkeypatch, tmp_path):
+    monkeypatch.setattr(Config, "RUN_LOG_DIR", "off")
+    agent = main.Agent(client=object())
+    assert agent.runlog.path is None
+
+
+# ── Tool lists ─────────────────────────────────────────────────────
+
+def tool_names(agent):
+    return {t["function"]["name"] for t in agent.tools}
+
+
+def test_worker_cannot_spawn_workers():
+    worker = WorkerAgent(client=object(), log=False)
+    assert "spawn_agent" not in tool_names(worker)
+    assert "read_file" in tool_names(worker)
+    assert worker.max_turns == Config.WORKER_MAX_TURNS
+
+
+def test_disabled_tools_are_hidden(monkeypatch):
+    monkeypatch.setattr(Config, "DISABLED_TOOLS", frozenset({"web_search", "fetch_url"}))
+    agent = main.Agent(client=object(), log=False)
+    assert not {"web_search", "fetch_url"} & tool_names(agent)
+    assert "spawn_agent" in tool_names(agent)
+
+
+def test_env_int_parsing(monkeypatch):
+    monkeypatch.setenv("OURO_TEST_INT", "90")
+    assert _env_int("OURO_TEST_INT", 5) == 90
+    monkeypatch.setenv("OURO_TEST_INT", "lots")
+    assert _env_int("OURO_TEST_INT", 5) == 5
+
+
+# ── Prompts ────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("persona", ["coder", "debugger", "default"])
+def test_prompts_share_the_working_method(persona):
+    prompt = PROMPT_TEMPLATES[persona]
+    assert "HOW TO WORK" in prompt
+    assert "Never weaken, skip or delete tests" in prompt
+    assert "MANDATORY" not in prompt
+
+
+# ── Smaller tool fixes ─────────────────────────────────────────────
+
+@pytest.mark.parametrize("pattern", ["../*", "src/../../*", "/etc/*", "C:/Windows/*"])
+def test_glob_stays_in_project(sandbox, pattern):
+    from tools.glob import glob_tool
+    result = json.loads(glob_tool(pattern))
+    assert result["status"] == "failed"
+    assert result["matches"] == []
+
+
+def test_glob_hides_blocked_files(sandbox):
+    (sandbox / ".env").write_text("SECRET=1", encoding="utf-8")
+    (sandbox / "app.py").write_text("", encoding="utf-8")
+    from tools.glob import glob_tool
+    result = json.loads(glob_tool("*", exclude=None))
+    hidden = json.loads(glob_tool(".*"))
+    assert "app.py" in result["matches"]
+    assert ".env" not in hidden["matches"]
+
+
+def test_question_without_a_user_does_not_block(monkeypatch):
+    monkeypatch.setattr(tool_registry, "_question_handler", None)
+    from tools.question import question_tool
+    result = json.loads(question_tool(["Which database?"]))
+    assert result["status"] == "success"
+    assert "reasonable assumption" in result["output"]
+
+
+def test_question_uses_the_registered_handler(monkeypatch):
+    monkeypatch.setattr(tool_registry, "_question_handler", lambda qs: ["Postgres"])
+    from tools.question import question_tool
+    result = json.loads(question_tool(["Which database?"]))
+    assert result["answers"] == ["Postgres"]
+    assert "A: Postgres" in result["output"]
