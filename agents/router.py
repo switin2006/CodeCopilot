@@ -1,5 +1,5 @@
 """
-LLM-based persona router using a small, fast model on the HF Inference Router.
+LLM-based persona router: one short call to the configured model.
 
 Strategy:
   PRIMARY  → A small fast model (Llama-3.1-8B-Instruct by default)
@@ -24,7 +24,9 @@ from typing import Optional
 
 from utils.config import Config
 
-_ROUTER_MODEL   = os.getenv("ROUTER_MODEL", Config.MODEL_ID)
+_ROUTER_MODEL   = os.getenv("ROUTER_MODEL", "").strip() or Config.MODEL_ID
+if Config.IS_OPENROUTER and "/" not in _ROUTER_MODEL:
+    _ROUTER_MODEL = Config.MODEL_ID     # a model id left over from another provider
 _MAX_TOKENS     = 8        # only need one word back
 _TEMPERATURE    = 0.0      # fully deterministic
 
@@ -112,17 +114,11 @@ def _llm_classify(user_input: str) -> str:
     the one-word response. Raises on failure so the caller can fall
     back gracefully.
     """
-    from openai import OpenAI
+    from utils.llm import extra_body, make_client
 
-    api_key = Config.OPENAI_API_KEY
-    if not api_key:
-        raise ValueError("No API key configured for routing.")
-
-    client = OpenAI(
-        base_url=Config.OPENAI_BASE_URL,
-        api_key=api_key,
-    )
+    client = make_client()
     response = client.chat.completions.create(
+        extra_body=extra_body() or None,
         model=_ROUTER_MODEL,
         messages=[
             {"role": "system", "content": _SYSTEM_PROMPT},
