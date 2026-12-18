@@ -43,3 +43,6 @@ _book
 
 # ── Ouro run logs ─────────────────────────────────────────────────
 runs/
+
+# ── SWE-bench grader working files ────────────────────────────────
+eval/swebench/.grader/

@@ -136,12 +136,12 @@ Ouro/
 ## Phase 1: Task sets (4–5 days)
 
 - [x] Write 16 small smoke tasks with hidden tests and reference solutions, and `verify_tasks.py` to check each fails on its starting code and passes with its solution.
-- [ ] Move them to `eval/smoke/` and mark them as smoke tests only.
-- [ ] Install the official `swebench` package and check it runs on this machine (Docker Desktop with WSL2).
-- [ ] Pick the **20 training tasks** from Verified's "<15 min fix" group, excluding Verified Mini, spread across several repositories.
-- [ ] List the **50 Verified Mini** tasks.
-- [ ] Pick **about 50 SWE-rebench tasks** created after the release date of every model to be evaluated, and record that cutoff date.
-- [ ] Pull or build the Docker images, and check the grader marks each task's **gold patch** as resolved and an empty patch as not resolved.
+- [x] Move them to `eval/smoke/` and mark them as smoke tests only.
+- [x] Install the official `swebench` package and check it runs on this machine. On Windows it has to run in a Linux container (`eval/swebench/grader.Dockerfile`).
+- [x] Pick the **20 training tasks** from Verified's "<15 min fix" group, excluding Verified Mini, spread across 11 repositories (`eval/swebench/training.json`).
+- [x] List the **50 Verified Mini** tasks (`eval/swebench/heldout_mini.json`).
+- [ ] Pick **about 50 SWE-rebench tasks** created after the release date of every model to be evaluated, and record that cutoff date. *(Open: the newest public tasks are from January–May 2026, older than current models, and use a different grading format.)*
+- [ ] Pull the Docker images, and check the grader marks each task's **gold patch** as resolved and a do-nothing patch as not resolved (`check_tasks.py`). Tasks it can't judge reliably go in `excluded.json` with the reason.
 
 **Done when:** every listed task has a working image, its gold patch passes, and an empty patch fails.
 
