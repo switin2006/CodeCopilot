@@ -1,4 +1,4 @@
-"""Shared helpers for the evaluation task set in eval/tasks/."""
+"""Shared helpers for the smoke tasks in eval/smoke/tasks/."""
 
 import json
 import shutil
@@ -8,15 +8,10 @@ from pathlib import Path
 
 EVAL_DIR = Path(__file__).resolve().parent
 TASKS_DIR = EVAL_DIR / "tasks"
-SPLITS_FILE = EVAL_DIR / "splits.json"
 
 # Hidden tests are copied here when grading, so they can't clash with tests the agent writes.
 HIDDEN_TESTS_DIR = "hidden_tests"
 REQUIRED_PARTS = ("task.md", "meta.json", "repo", "tests", "solution")
-
-
-def load_splits():
-    return json.loads(SPLITS_FILE.read_text(encoding="utf-8"))
 
 
 def task_ids():
