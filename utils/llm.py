@@ -9,8 +9,7 @@ from openai import OpenAI
 from utils.config import Config
 
 NO_KEY_MESSAGE = (
-    "No API key found. Set OPENROUTER_API_KEY in the .env file in Ouro's install folder "
-    "(or CEREBRAS_API_KEY / OPENAI_API_KEY for another provider)."
+    "No API key found. Set OPENROUTER_API_KEY in the .env file in Ouro's install folder."
 )
 
 
