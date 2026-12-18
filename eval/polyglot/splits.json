@@ -1,0 +1,42 @@
+{
+  "seed": 20261218,
+  "description": "Aider Polyglot Python tasks: 14 for the self-improvement loop, 20 held out for the final score",
+  "training": [
+    "book-store",
+    "bottle-song",
+    "connect",
+    "dot-dsl",
+    "go-counting",
+    "grade-school",
+    "phone-number",
+    "poker",
+    "proverb",
+    "transpose",
+    "tree-building",
+    "two-bucket",
+    "wordy",
+    "zipper"
+  ],
+  "heldout": [
+    "affine-cipher",
+    "beer-song",
+    "bowling",
+    "dominoes",
+    "food-chain",
+    "forth",
+    "grep",
+    "hangman",
+    "list-ops",
+    "paasio",
+    "pig-latin",
+    "pov",
+    "react",
+    "rest-api",
+    "robot-name",
+    "scale-generator",
+    "sgf-parsing",
+    "simple-linked-list",
+    "variable-length-quantity",
+    "zebra-puzzle"
+  ]
+}

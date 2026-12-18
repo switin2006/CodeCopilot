@@ -1,12 +1,13 @@
 # Smoke tasks
 
-16 small Python tasks for checking the runner and grader while they are built. Each runs in seconds, so bugs in the tooling show up cheaply. **They are not used for any score.** Scored tasks come from SWE-bench Verified and SWE-rebench; see `eval/README.md`.
+16 small Python tasks for checking the runner and grader while they are built. Each runs in seconds, so bugs in the tooling show up cheaply. **They are not used for any score.** Scored tasks come from Aider Polyglot (`eval/polyglot`) and SWE-bench (`eval/swebench`).
 
 ## Layout
 
+The helpers that copy a task, overlay its solution and run its hidden tests are in `eval/tasklib.py`, shared with the Polyglot tasks.
+
 ```
 eval/smoke/
-├── tasks_lib.py         # copy a task, overlay the solution, run hidden tests
 ├── verify_tasks.py      # checks every task fails on its starting code and passes with its solution
 └── tasks/<task_id>/
     ├── task.md          # what the agent is told

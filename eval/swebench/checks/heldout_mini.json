@@ -1,0 +1,42 @@
+{
+  "django__django-11848": {
+    "gold_resolved": true,
+    "unfixed_fails": true,
+    "ok": true
+  },
+  "django__django-11951": {
+    "gold_resolved": true,
+    "unfixed_fails": true,
+    "ok": true
+  },
+  "django__django-12143": {
+    "gold_resolved": true,
+    "unfixed_fails": true,
+    "ok": true
+  },
+  "django__django-12155": {
+    "gold_resolved": true,
+    "unfixed_fails": true,
+    "ok": true
+  },
+  "django__django-12276": {
+    "gold_resolved": true,
+    "unfixed_fails": true,
+    "ok": true
+  },
+  "django__django-12325": {
+    "gold_resolved": true,
+    "unfixed_fails": true,
+    "ok": true
+  },
+  "django__django-12713": {
+    "gold_resolved": true,
+    "unfixed_fails": true,
+    "ok": true
+  },
+  "django__django-9296": {
+    "gold_resolved": true,
+    "unfixed_fails": true,
+    "ok": true
+  }
+}

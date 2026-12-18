@@ -187,7 +187,7 @@ The full plan is in **[docs/self-improvement-plan.md](docs/self-improvement-plan
 | Phase | What | Status |
 |---|---|:---:|
 | 0 | Fix bugs that would distort scores; add tests | ✅ Done |
-| 1 | Task sets: 8 SWE-bench Verified training tasks and 10 held-out Verified Mini tasks | ⏳ In progress |
+| 1 | Task sets: 34 Aider Polyglot Python tasks (14 training, 20 held-out) and 8 SWE-bench Django tasks for the real-world score | ⏳ In progress |
 | 2 | Runner and grader in Docker, OpenRouter, baseline score and cost | ⬜ |
 | 3 | Prompts stored as editable variants | ⬜ |
 | 4 | Reflective loop (GEPA-style): learn from failed runs, keep what helps | ⬜ |
@@ -259,7 +259,7 @@ ouro/
 │   ├── schema_helper.py# @tool decorator and JSON schemas
 │   └── secure_fs.py    # Path sandbox and blocklist
 ├── tests/              # pytest suite
-├── eval/               # 16 benchmark tasks for self-improvement (agent never sees it)
+├── eval/               # Smoke, Polyglot and SWE-bench tasks (agent never sees them)
 └── docs/
     └── self-improvement-plan.md
 ```
@@ -275,10 +275,12 @@ python -m pytest -q
 
 The tests use a fake model, so they need no API key or network.
 
-To check the benchmark tasks in `eval/` (each must fail on its starting code and pass with its reference solution):
+To set up and check the tasks in `eval/` (each must fail on its starting code and pass with its reference solution):
 
 ```bash
-python eval/verify_tasks.py
+python eval/smoke/verify_tasks.py
+python eval/polyglot/fetch_tasks.py
+python eval/polyglot/verify_tasks.py
 ```
 
 ---

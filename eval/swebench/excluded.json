@@ -1,3 +1,1 @@
-{
-  "psf__requests-1724": "Fails even with the real fix: test_mixed_case_scheme_acceptable makes a live HTTP request, so the result depends on internet access."
-}
+{}

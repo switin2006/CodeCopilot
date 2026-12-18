@@ -10,26 +10,26 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "eval" / "smoke"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "eval"))
 
-import tasks_lib  # noqa: E402
-import verify_tasks  # noqa: E402
+import tasklib  # noqa: E402
 
-TASK_IDS = tasks_lib.task_ids()
+TASKS = tasklib.SMOKE_TASKS
+TASK_IDS = tasklib.task_ids(TASKS)
 
 
 def test_task_count_and_kinds():
     assert len(TASK_IDS) == 16
-    kinds = {tasks_lib.load_meta(t)["kind"] for t in TASK_IDS}
+    kinds = {tasklib.load_meta(TASKS, t)["kind"] for t in TASK_IDS}
     assert kinds == {"bugfix", "feature"}
 
 
 @pytest.mark.parametrize("task_id", TASK_IDS)
 def test_task_structure(task_id):
-    task_dir = tasks_lib.TASKS_DIR / task_id
-    for part in tasks_lib.REQUIRED_PARTS:
+    task_dir = TASKS / task_id
+    for part in tasklib.REQUIRED_PARTS:
         assert (task_dir / part).exists(), part
-    meta = tasks_lib.load_meta(task_id)
+    meta = tasklib.load_meta(TASKS, task_id)
     assert meta["kind"] in {"bugfix", "feature"}
     assert meta["difficulty"] in {"easy", "medium", "hard"}
     for name in meta["files"]:
@@ -47,4 +47,26 @@ def test_task_structure(task_id):
 @pytest.mark.skipif(os.environ.get("OURO_VERIFY_TASKS") != "1", reason="set OURO_VERIFY_TASKS=1 to run")
 @pytest.mark.parametrize("task_id", TASK_IDS)
 def test_task_fails_then_passes(task_id):
-    assert verify_tasks.verify(task_id) == []
+    assert tasklib.verify(TASKS, task_id) == []
+
+
+# ── Polyglot tasks (only if they have been downloaded) ─────────────
+
+import json  # noqa: E402
+
+POLYGLOT = tasklib.POLYGLOT_TASKS
+SPLITS = json.loads((POLYGLOT.parent / "splits.json").read_text(encoding="utf-8"))
+
+
+def test_polyglot_splits_are_disjoint_and_complete():
+    training, heldout = set(SPLITS["training"]), set(SPLITS["heldout"])
+    assert len(training) == 14 and len(heldout) == 20
+    assert not training & heldout
+
+
+@pytest.mark.skipif(not tasklib.task_ids(POLYGLOT), reason="run eval/polyglot/fetch_tasks.py first")
+def test_polyglot_tasks_match_splits():
+    assert set(tasklib.task_ids(POLYGLOT)) == set(SPLITS["training"]) | set(SPLITS["heldout"])
+    for task_id in tasklib.task_ids(POLYGLOT):
+        for part in tasklib.REQUIRED_PARTS:
+            assert (POLYGLOT / task_id / part).exists(), (task_id, part)

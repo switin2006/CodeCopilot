@@ -1,76 +1,70 @@
 {
   "dataset": "SWE-bench/SWE-bench_Verified",
-  "description": "10 of the 50 SWE-bench Verified Mini tasks, graded against SWE-bench Verified, seed 20261218",
+  "description": "8 SWE-bench Verified Mini tasks from django/django 3.1, graded against SWE-bench Verified, seed 20261218",
   "tasks": [
+    {
+      "instance_id": "django__django-11848",
+      "repo": "django/django",
+      "version": "3.1",
+      "created_at": "2019-09-28T04:28:22Z",
+      "difficulty": "15 min - 1 hour",
+      "image": "swebench/sweb.eval.x86_64.django_1776_django-11848:latest"
+    },
     {
       "instance_id": "django__django-11951",
       "repo": "django/django",
+      "version": "3.1",
       "created_at": "2019-10-21T09:35:46Z",
       "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
+      "image": "swebench/sweb.eval.x86_64.django_1776_django-11951:latest"
     },
     {
       "instance_id": "django__django-12143",
       "repo": "django/django",
+      "version": "3.1",
       "created_at": "2019-11-25T14:38:30Z",
       "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
+      "image": "swebench/sweb.eval.x86_64.django_1776_django-12143:latest"
+    },
+    {
+      "instance_id": "django__django-12155",
+      "repo": "django/django",
+      "version": "3.1",
+      "created_at": "2019-11-28T16:24:23Z",
+      "difficulty": "15 min - 1 hour",
+      "image": "swebench/sweb.eval.x86_64.django_1776_django-12155:latest"
     },
     {
       "instance_id": "django__django-12276",
       "repo": "django/django",
+      "version": "3.1",
       "created_at": "2020-01-05T08:04:40Z",
       "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
+      "image": "swebench/sweb.eval.x86_64.django_1776_django-12276:latest"
     },
     {
       "instance_id": "django__django-12325",
       "repo": "django/django",
+      "version": "3.1",
       "created_at": "2020-01-15T14:02:25Z",
       "difficulty": "1-4 hours",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
+      "image": "swebench/sweb.eval.x86_64.django_1776_django-12325:latest"
     },
     {
       "instance_id": "django__django-12713",
       "repo": "django/django",
+      "version": "3.1",
       "created_at": "2020-04-13T23:57:12Z",
       "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
+      "image": "swebench/sweb.eval.x86_64.django_1776_django-12713:latest"
     },
     {
-      "instance_id": "sphinx-doc__sphinx-7757",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2020-05-30T14:46:01Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-7985",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2020-07-19T10:09:07Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-8721",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2021-01-21T15:36:24Z",
+      "instance_id": "django__django-9296",
+      "repo": "django/django",
+      "version": "3.1",
+      "created_at": "2017-10-27T11:10:04Z",
       "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-9367",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2021-06-20T17:49:40Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-9461",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2021-07-17T06:31:58Z",
-      "difficulty": "1-4 hours",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
+      "image": "swebench/sweb.eval.x86_64.django_1776_django-9296:latest"
     }
   ]
 }

@@ -51,6 +51,18 @@ def ensure_image():
         )
 
 
+def pull_images(tasks):
+    """Download each task's image first; the grader fails a task whose image is missing."""
+    for t in tasks:
+        image = t.get("image")
+        if not image:
+            continue
+        found = subprocess.run(["docker", "image", "inspect", image], capture_output=True)
+        if found.returncode != 0:
+            print(f"pulling {image}")
+            subprocess.run(["docker", "pull", "-q", image], check=True)
+
+
 def run_grader(dataset, ids, predictions, run_id, workers, timeout):
     """Run the official grader and return its report (dict)."""
     WORK.mkdir(exist_ok=True)
@@ -85,6 +97,7 @@ def check_list(list_file, only, workers, timeout):
     if not ids:
         raise SystemExit(f"no matching tasks in {list_file}")
     name = Path(list_file).stem
+    pull_images([t for t in data["tasks"] if t["instance_id"] in ids])
 
     gold = run_grader(dataset, ids, "gold", f"{name}-gold", workers, timeout)
 
