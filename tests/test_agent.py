@@ -225,3 +225,80 @@ def test_question_uses_the_registered_handler(monkeypatch):
     result = json.loads(question_tool(["Which database?"]))
     assert result["answers"] == ["Postgres"]
     assert "A: Postgres" in result["output"]
+
+
+# ── Provider selection ─────────────────────────────────────────────
+
+from utils.config import (  # noqa: E402
+    CEREBRAS_BASE_URL, DEFAULT_OPENROUTER_MODEL, OPENROUTER_BASE_URL, resolve_backend,
+)
+
+
+def test_openrouter_is_the_default():
+    assert resolve_backend({"OPENROUTER_API_KEY": "or"}) == (OPENROUTER_BASE_URL, "or", DEFAULT_OPENROUTER_MODEL)
+    assert resolve_backend({})[0] == OPENROUTER_BASE_URL
+
+
+def test_openrouter_wins_over_cerebras_when_both_keys_are_set():
+    base, key, _ = resolve_backend({"OPENROUTER_API_KEY": "or", "CEREBRAS_API_KEY": "cb"})
+    assert (base, key) == (OPENROUTER_BASE_URL, "or")
+
+
+def test_cerebras_still_works():
+    base, key, model = resolve_backend({"CEREBRAS_API_KEY": "cb", "MODEL_ID": "qwen-3.8-27b"})
+    assert (base, key, model) == (CEREBRAS_BASE_URL, "cb", "qwen-3.8-27b")
+
+
+def test_ouro_provider_overrides_an_old_base_url():
+    env = {"OURO_PROVIDER": "openrouter", "OPENAI_BASE_URL": CEREBRAS_BASE_URL,
+           "OPENROUTER_API_KEY": "or", "CEREBRAS_API_KEY": "cb"}
+    assert resolve_backend(env)[:2] == (OPENROUTER_BASE_URL, "or")
+
+
+def test_leftover_model_id_is_not_sent_to_openrouter():
+    env = {"OPENROUTER_API_KEY": "or", "MODEL_ID": "qwen-3-235b-a22b-instruct-2507"}
+    assert resolve_backend(env)[2] == DEFAULT_OPENROUTER_MODEL
+    env["MODEL_ID"] = "z-ai/glm-5.3"
+    assert resolve_backend(env)[2] == "z-ai/glm-5.3"
+    env["OPENROUTER_MODEL"] = "qwen/qwen3.8-27b"
+    assert resolve_backend(env)[2] == "qwen/qwen3.8-27b"
+
+
+def test_custom_endpoint_uses_openai_key():
+    env = {"OPENAI_BASE_URL": "http://localhost:11434/v1", "OPENAI_API_KEY": "x", "MODEL_ID": "llama3"}
+    assert resolve_backend(env) == ("http://localhost:11434/v1", "x", "llama3")
+
+
+def test_provider_pinning(monkeypatch):
+    from utils import llm
+    monkeypatch.setattr(Config, "IS_OPENROUTER", True)
+    monkeypatch.setattr(Config, "PROVIDER_ORDER", ())
+    assert llm.extra_body() == {}
+    monkeypatch.setattr(Config, "PROVIDER_ORDER", ("deepinfra", "together"))
+    assert llm.extra_body() == {"provider": {"order": ["deepinfra", "together"], "allow_fallbacks": False}}
+    monkeypatch.setattr(Config, "IS_OPENROUTER", False)
+    assert llm.extra_body() == {}
+
+
+def test_requests_carry_provider_pinning(monkeypatch):
+    sent = {}
+
+    class FakeCompletions:
+        def create(self, **kwargs):
+            sent.update(kwargs)
+            return response(NS(content="hi", tool_calls=None))
+
+    client = NS(chat=NS(completions=FakeCompletions()))
+    monkeypatch.setattr(Config, "IS_OPENROUTER", True)
+    monkeypatch.setattr(Config, "PROVIDER_ORDER", ("deepinfra",))
+    agent = main.Agent(client=client, log=False)
+    list(agent.chat("hi"))
+    assert sent["extra_body"] == {"provider": {"order": ["deepinfra"], "allow_fallbacks": False}}
+    assert sent["tool_choice"] == "auto"
+
+
+def test_missing_key_message_mentions_openrouter(monkeypatch):
+    from utils import llm
+    monkeypatch.setattr(Config, "OPENAI_API_KEY", "")
+    with pytest.raises(ValueError, match="OPENROUTER_API_KEY"):
+        llm.make_client()

@@ -31,7 +31,7 @@ The next step is making it **improve itself**: a reflective loop where Ouro read
 
 ## Quick start
 
-**You need:** Python 3.10+ and an API key from any OpenAI-compatible provider. Ouro defaults to [Cerebras](https://cloud.cerebras.ai), which has a free tier and fast tool calling.
+**You need:** Python 3.10+ and an [OpenRouter](https://openrouter.ai/keys) API key. One key gives access to hundreds of models, and every response reports its cost. Cerebras and any other OpenAI-compatible provider also work.
 
 **1. Install**
 
@@ -44,16 +44,14 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-**2. Add your API key** in a `.env` file in the project root:
+**2. Add your API key.** Copy `.env.example` to `.env` in the install folder and set your key:
 
 ```dotenv
-CEREBRAS_API_KEY="csk-..."
-
-# Or any other OpenAI-compatible backend:
-# OPENAI_API_KEY="..."
-# OPENAI_BASE_URL="https://api.groq.com/openai/v1"
-# MODEL_ID="llama-3.3-70b-versatile"
+OPENROUTER_API_KEY="sk-or-..."
+# OPENROUTER_MODEL="deepseek/deepseek-v4.1-flash"   # the default; any OpenRouter model with tool support
 ```
+
+`.env.example` lists every other setting, including how to use Cerebras or another provider.
 
 **3. Run it**
 
@@ -219,11 +217,14 @@ Settings live in `utils/config.py`. Set these in `.env` to override them:
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `OPENROUTER_API_KEY` | — | API key for OpenRouter (the default provider) |
+| `OPENROUTER_MODEL` | `deepseek/deepseek-v4.1-flash` | Model on OpenRouter; ids contain a `/` |
+| `OURO_PROVIDER_ORDER` | — | OpenRouter hosts to use, in order, with no fallback, e.g. `deepinfra,together` |
+| `OURO_PROVIDER` | chosen from the keys set | Force `openrouter` or `cerebras` |
 | `CEREBRAS_API_KEY` | — | API key for Cerebras |
-| `OPENAI_API_KEY` | — | API key for any other backend |
-| `OPENAI_BASE_URL` | `https://api.cerebras.ai/v1` | Inference endpoint |
-| `MODEL_ID` | `zai-glm-4.6` | Main model |
-| `ROUTER_MODEL` | same as `MODEL_ID` | Persona classifier model |
+| `OPENAI_BASE_URL` / `OPENAI_API_KEY` | — | Any other OpenAI-compatible endpoint and its key |
+| `MODEL_ID` | `gpt-oss-120b` on Cerebras | Model for non-OpenRouter providers |
+| `ROUTER_MODEL` | same as the main model | Persona classifier model |
 | `OURO_CONTEXT_LIMIT` | `64000` | The model's context window, in tokens |
 | `OURO_MAX_OUTPUT_TOKENS` | `8192` | Longest reply per model call |
 | `OURO_TEMPERATURE` | `0.1` | Sampling temperature |
@@ -255,6 +256,7 @@ ouro/
 │   ├── config.py       # Settings and the AgentEvent type
 │   ├── context.py      # Memory and token budgeting
 │   ├── prompts.py      # Shared working method + persona focus
+│   ├── llm.py          # Model client and provider options
 │   ├── runlog.py       # JSONL run logs
 │   ├── schema_helper.py# @tool decorator and JSON schemas
 │   └── secure_fs.py    # Path sandbox and blocklist

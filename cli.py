@@ -332,7 +332,7 @@ async def main_loop(persona: str = "auto"):
         except Exception as e:
             console.print(f"[bold red]Initialization Error:[/bold red] {e}")
             console.print(
-                "[dim]Tip: Set your API key (e.g. CEREBRAS_API_KEY) in the .env file in Ouro's install folder.[/dim]"
+                "[dim]Tip: Set OPENROUTER_API_KEY in the .env file in Ouro's install folder.[/dim]"
             )
             return
 
@@ -429,7 +429,7 @@ async def main_loop(persona: str = "auto"):
                 except Exception as e:
                     console.print(f"[bold red]Initialization Error:[/bold red] {e}")
                     console.print(
-                        "[dim]Tip: Set your API key (e.g. CEREBRAS_API_KEY) in the .env file in Ouro's install folder.[/dim]"
+                        "[dim]Tip: Set OPENROUTER_API_KEY in the .env file in Ouro's install folder.[/dim]"
                     )
                     continue
 

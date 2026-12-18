@@ -19,12 +19,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, Generator, Optional
 
-from openai import OpenAI
-
 import tool_registry
 from tool_registry import execute_tool_call, format_for_model
 from utils.config import AgentEvent, Config
 from utils.context import ContextManager
+from utils.llm import extra_body, make_client
 from utils.prompts import get_system_prompt
 from utils.runlog import RunLog
 
@@ -95,14 +94,7 @@ class AgentCore:
         """
         self.persona = persona or Config.PERSONA
 
-        if client is None:
-            api_key = hf_token or Config.OPENAI_API_KEY
-            if not api_key:
-                raise ValueError(
-                    "No API key found. Set CEREBRAS_API_KEY (or OPENAI_API_KEY) in your .env file."
-                )
-            client = OpenAI(base_url=Config.OPENAI_BASE_URL, api_key=api_key)
-        self.client = client
+        self.client = client if client is not None else make_client(hf_token)
 
         self.system_prompt = get_system_prompt(self.persona)
         self.memory = ContextManager(
@@ -118,6 +110,8 @@ class AgentCore:
             "session_start",
             agent=self.label,
             model=Config.MODEL_ID,
+            endpoint=Config.OPENAI_BASE_URL,
+            provider_order=list(Config.PROVIDER_ORDER),
             persona=self.persona,
             max_turns=self.max_turns,
             context_limit=Config.MODEL_CONTEXT_LIMIT,
@@ -152,6 +146,8 @@ class AgentCore:
         if use_tools and self.tools:
             kwargs["tools"] = self.tools
             kwargs["tool_choice"] = "auto"
+        if extra_body():
+            kwargs["extra_body"] = extra_body()
 
         retries = 0
         last_err: Optional[Exception] = None

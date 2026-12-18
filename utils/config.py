@@ -32,34 +32,88 @@ def _env_list(name: str) -> frozenset:
     return frozenset(x.strip() for x in os.getenv(name, "").split(",") if x.strip())
 
 
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+CEREBRAS_BASE_URL = "https://api.cerebras.ai/v1"
+DEFAULT_OPENROUTER_MODEL = "deepseek/deepseek-v4.1-flash"
+DEFAULT_CEREBRAS_MODEL = "gpt-oss-120b"
+
+
+def resolve_backend(env=None):
+    """
+    Work out (base_url, api_key, model_id) from environment variables.
+
+    Provider, in order of precedence:
+      1. OURO_PROVIDER=openrouter | cerebras
+      2. OPENAI_BASE_URL, for any other OpenAI-compatible endpoint
+      3. whichever key is set: OPENROUTER_API_KEY first, then CEREBRAS_API_KEY
+      4. OpenRouter
+
+    Model: OPENROUTER_MODEL (OpenRouter only), then MODEL_ID, then a default.
+    OpenRouter model ids always contain a '/', so a MODEL_ID left over from
+    another provider (e.g. 'gpt-oss-120b') is not sent to OpenRouter.
+    """
+    env = os.environ if env is None else env
+
+    def get(name):
+        return (env.get(name) or "").strip()
+
+    provider = get("OURO_PROVIDER").lower()
+    if provider == "openrouter":
+        base = OPENROUTER_BASE_URL
+    elif provider == "cerebras":
+        base = CEREBRAS_BASE_URL
+    elif get("OPENAI_BASE_URL"):
+        base = get("OPENAI_BASE_URL")
+    elif get("OPENROUTER_API_KEY"):
+        base = OPENROUTER_BASE_URL
+    elif get("CEREBRAS_API_KEY"):
+        base = CEREBRAS_BASE_URL
+    else:
+        base = OPENROUTER_BASE_URL
+
+    # Provider-specific keys first, so a stray OPENAI_API_KEY isn't sent to the wrong provider.
+    if "openrouter.ai" in base:
+        key = get("OPENROUTER_API_KEY") or get("OPENAI_API_KEY")
+    elif "cerebras" in base:
+        key = get("CEREBRAS_API_KEY") or get("OPENAI_API_KEY")
+    elif "groq" in base:
+        key = get("GROQ_API_KEY") or get("OPENAI_API_KEY")
+    elif "huggingface" in base:
+        key = get("HF_TOKEN") or get("OPENAI_API_KEY")
+    else:
+        key = get("OPENAI_API_KEY")
+
+    if "openrouter.ai" in base:
+        model = get("OPENROUTER_MODEL") or (get("MODEL_ID") if "/" in get("MODEL_ID") else "") or DEFAULT_OPENROUTER_MODEL
+    elif "cerebras" in base:
+        model = get("MODEL_ID") or DEFAULT_CEREBRAS_MODEL
+    else:
+        model = get("MODEL_ID") or DEFAULT_OPENROUTER_MODEL
+    return base, key, model
+
+
+_BASE_URL, _API_KEY, _MODEL_ID = resolve_backend()
+
+
+def _env_order(name: str) -> tuple:
+    return tuple(x.strip() for x in os.getenv(name, "").split(",") if x.strip())
+
+
 @dataclass(frozen=True)
 class Config:
     # ── Inference Backend ──────────────────────────────────────────
-    # Default: Cerebras (free tier, fast OpenAI-compatible inference, native
-    # tool calling). Override OPENAI_BASE_URL / OPENAI_API_KEY in .env to
-    # point at any other provider (HF Router, Groq, Together, Ollama, etc.).
+    # OpenRouter by default (one key, hundreds of models, cost reported on
+    # every response). Cerebras and any other OpenAI-compatible endpoint
+    # still work; see resolve_backend() above.
     HF_TOKEN: str          = os.getenv("HF_TOKEN", "")
-    OPENAI_BASE_URL: str   = os.getenv("OPENAI_BASE_URL", "https://api.cerebras.ai/v1")
-    # Pick the key that matches the active backend. We check provider-specific
-    # vars FIRST so a stray system-wide OPENAI_API_KEY (left over from another
-    # tool) doesn't get sent to the wrong provider.
-    OPENAI_API_KEY: str    = (
-        (os.getenv("CEREBRAS_API_KEY", "") if "cerebras" in os.getenv("OPENAI_BASE_URL", "https://api.cerebras.ai/v1") else "")
-        or (os.getenv("GROQ_API_KEY", "")  if "groq"     in os.getenv("OPENAI_BASE_URL", "") else "")
-        or (os.getenv("HF_TOKEN", "")      if "huggingface" in os.getenv("OPENAI_BASE_URL", "") else "")
-        or os.getenv("OPENAI_API_KEY", "")
-        or os.getenv("CEREBRAS_API_KEY", "")
-        or os.getenv("HF_TOKEN", "")
-    )
-
-    # Main model — zai-glm-4.6 on Cerebras (~1000 tokens/sec, strong native
-    # tool-calling). Override via env var MODEL_ID to swap in any model your
-    # Cerebras dashboard says you have access to, e.g.:
-    #   "llama3.1-8b"
-    #   "llama-3.3-70b"
-    #   "qwen-3-32b"
-    #   "qwen-3-coder-480b"
-    MODEL_ID: str          = os.getenv("MODEL_ID", "zai-glm-4.6")
+    OPENAI_BASE_URL: str   = _BASE_URL
+    OPENAI_API_KEY: str    = _API_KEY
+    MODEL_ID: str          = _MODEL_ID
+    IS_OPENROUTER: bool    = "openrouter.ai" in _BASE_URL
+    # OpenRouter only: comma-separated hosts to use, in order, e.g. "deepinfra,together".
+    # When set, OpenRouter won't fall back to other hosts, so every call runs the
+    # same model build. Useful for fair comparisons.
+    PROVIDER_ORDER: tuple  = _env_order("OURO_PROVIDER_ORDER")
 
     PERSONA: str           = "coder"
     # Every limit below can be set in .env, so it can match the model in use.
