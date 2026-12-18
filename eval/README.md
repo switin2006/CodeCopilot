@@ -1,6 +1,6 @@
 # Evaluation task set
 
-16 small Python tasks used to score Ouro in the self-improvement loop (see `docs/self-improvement-plan.md`).
+16 small Python **smoke tasks** for checking the runner while it is built. They are not used for any score: scored tasks come from SWE-bench Verified and SWE-rebench (see `docs/self-improvement-plan.md`).
 
 The agent must never see this folder. When a task runs, only `repo/` is copied into the agent's workspace. The hidden tests are copied in afterwards, into `hidden_tests/`, to grade the result.
 
