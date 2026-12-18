@@ -120,6 +120,17 @@ Ouro/
 - [x] Remove `todo`, `notebook` and `memory` from the prompts, since those tools don't exist.
 - [x] Make `edit_file` replace a given piece of text instead of rewriting the whole file, and return a diff.
 
+**Core agent fixes**, so the baseline measures a sound agent rather than mechanical limits:
+
+- [x] Limits set from `.env`: context window, output tokens, temperature, step limit (60 by default, was 20), shell timeout (120 s, was 30 s).
+- [x] The model gets plain-text tool results instead of JSON, with long output shortened to its start and end; `read_file` no longer sends every file twice.
+- [x] Memory shortens old steps before dropping them, so the model keeps a record of what it already did.
+- [x] At the step limit, the agent writes a progress summary instead of stopping with an error.
+- [x] Run logs (one JSONL file per session) and per-request totals of model calls, tool calls, tokens, cost and time.
+- [x] One shared working method in all persona prompts (explore, reproduce, smallest change, verify, summarize); planning and web search are no longer forced.
+- [x] Persona routing on every message, keeping the conversation; the main agent and workers share one loop.
+- [x] Tools can be hidden with `OURO_DISABLED_TOOLS`; `glob_tool` stays inside the project; `question_tool` no longer blocks when no user is there.
+
 ---
 
 ## Phase 1: Task sets (4–5 days)

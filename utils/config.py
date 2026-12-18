@@ -14,6 +14,24 @@ _root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 load_dotenv(os.path.join(_root_dir, ".env"))
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, "").strip() or default)
+    except ValueError:
+        return default
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name, "").strip() or default)
+    except ValueError:
+        return default
+
+
+def _env_list(name: str) -> frozenset:
+    return frozenset(x.strip() for x in os.getenv(name, "").split(",") if x.strip())
+
+
 @dataclass(frozen=True)
 class Config:
     # ── Inference Backend ──────────────────────────────────────────
@@ -44,14 +62,29 @@ class Config:
     MODEL_ID: str          = os.getenv("MODEL_ID", "zai-glm-4.6")
 
     PERSONA: str           = "coder"
-    MODEL_CONTEXT_LIMIT: int = 32_000   # Qwen3-Coder supports 256k natively; capped to keep cost down
-    MAX_OUTPUT_TOKENS: int   = 4_096
+    # Every limit below can be set in .env, so it can match the model in use.
+    MODEL_CONTEXT_LIMIT: int = _env_int("OURO_CONTEXT_LIMIT", 64_000)   # model's context window, in tokens
+    MAX_OUTPUT_TOKENS: int   = _env_int("OURO_MAX_OUTPUT_TOKENS", 8_192)
+    TEMPERATURE: float       = _env_float("OURO_TEMPERATURE", 0.1)
     MAX_RETRIES: int         = 3
     RETRY_DELAY: int         = 2
 
     # ── Agentic Loop ───────────────────────────────────────────────
-    MAX_AGENTIC_TURNS: int  = 20   # max LLM→tool loops per user message
+    MAX_AGENTIC_TURNS: int  = _env_int("OURO_MAX_TURNS", 60)          # model calls per request
+    WORKER_MAX_TURNS: int   = _env_int("OURO_WORKER_MAX_TURNS", 30)   # same, for spawned workers
     MAX_PARALLEL_TOOLS: int = 4    # max concurrent tool executions
+
+    # ── Tools ──────────────────────────────────────────────────────
+    # Longest tool output the model sees; longer output keeps its start and end.
+    MAX_TOOL_OUTPUT_CHARS: int = _env_int("OURO_MAX_TOOL_OUTPUT", 12_000)
+    BASH_TIMEOUT_MS: int       = _env_int("OURO_BASH_TIMEOUT_MS", 120_000)
+    # Comma-separated tool names to hide from the model, e.g. "web_search,fetch_url".
+    DISABLED_TOOLS: frozenset  = _env_list("OURO_DISABLED_TOOLS")
+
+    # ── Run logs ───────────────────────────────────────────────────
+    # One JSONL file per session with every model call and tool call.
+    # Set OURO_RUN_LOG_DIR=off to turn logging off.
+    RUN_LOG_DIR: str = os.getenv("OURO_RUN_LOG_DIR", os.path.join(_root_dir, "runs"))
 
 
 

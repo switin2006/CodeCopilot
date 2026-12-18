@@ -128,13 +128,17 @@ flowchart TD
     B --> C[Call the model with all tools]
     C --> D{Tool calls?}
     D -->|yes| E[Ask approval if needed, then run tools in parallel]
-    E --> B
-    D -->|no| F[Final answer]
+    E --> G[Plain-text results, long output shortened]
+    G --> B
+    D -->|no| F[Final answer + usage line]
 ```
 
-The loop ends when the model replies without tool calls. The main agent stops after **20 turns** and workers after **15**, so it can't run forever.
-
-Memory is trimmed in whole blocks, so a tool call is never separated from its result, and your latest request is always kept.
+- The loop ends when the model replies without tool calls.
+- **Step limit:** the main agent gets 60 model calls per request and workers 30 (both configurable). At the limit, Ouro asks the model for a summary of what it did and what is left, instead of stopping silently.
+- **Readable tool output:** tools return JSON for the terminal display, but the model gets plain text. Output longer than 12,000 characters keeps its start and end, with a note on what was cut.
+- **Memory:** your latest request is always kept, and a tool call is never separated from its result. When the window fills up, older steps are shortened first (their output becomes a one-line note), and only then dropped.
+- **Usage:** after each answer, a line shows model calls, tool calls, tokens, cost (when the provider reports it) and time.
+- **Run logs:** every session writes a JSONL file to `runs/` with each model call and tool call, so you can see exactly what happened. Set `OURO_RUN_LOG_DIR=off` to turn this off.
 
 ### Workers
 
@@ -149,7 +153,7 @@ flowchart LR
     W3 -->|result| O
 ```
 
-- Workers start with **fresh memory** and only the `context` the main agent passes them.
+- Workers run the **same loop** as the main agent, with fresh memory and only the `context` the main agent passes them.
 - Workers have every tool except `spawn_agent`, so they **can't spawn more workers**.
 - Up to 4 tool calls, including workers, run **in parallel**.
 - A worker's tool calls go through the **same approval check** as the main agent's.
@@ -158,11 +162,13 @@ flowchart LR
 
 | Persona | Best for | Focus |
 |---|---|---|
-| **coder** | Building features and refactoring | Plans first, edits carefully, verifies by running code |
-| **debugger** | Fixing bugs and tracing failures | Evidence first: reproduce, fix, verify |
-| **default** | Research and explanations | Web search, reading and summarizing |
+| **coder** | Building features and refactoring | Matches project conventions, updates and runs tests |
+| **debugger** | Fixing bugs and tracing failures | Evidence first: reproduce, fix the root cause, verify |
+| **default** | Questions and research | Reads the code or looks things up, then summarizes |
 
-By default each first message is routed to a persona by a small classifier call, with a keyword fallback if that fails. Use `--persona` to choose one yourself.
+All personas share one working method: explore before changing anything, reproduce bugs, make the smallest change, verify with tests, and finish with a short summary. Each persona adds a short focus section on top.
+
+By default every message is routed to a persona by a small classifier call, with a keyword fallback if that fails. Switching persona keeps the conversation. Use `--persona` to choose one yourself.
 
 ---
 
@@ -170,7 +176,7 @@ By default each first message is routed to a persona by a small classifier call,
 
 - **Approval gate.** `write_file`, `edit_file`, `bash_tool` and `code_exec` show the full call and ask `y/N` before running, for the main agent and workers alike. Pressing Enter means **no**.
 - **Approved commands are not sandboxed.** A shell command or Python snippet you approve can do anything your account can, so read it first.
-- **Path sandbox.** File tools only work inside the project folder and reject `..` and symlink escapes.
+- **Path sandbox.** File tools, including `glob_tool`, only work inside the project folder and reject `..` and symlink escapes.
 - **Protected files.** `.env`, `.git/`, `id_rsa`, `node_modules/` and other hidden files are blocked for reading, searching and writing.
 - **No runaway agents.** Turn limits, and workers can't spawn workers.
 
@@ -218,8 +224,17 @@ Settings live in `utils/config.py`. Set these in `.env` to override them:
 | `OPENAI_BASE_URL` | `https://api.cerebras.ai/v1` | Inference endpoint |
 | `MODEL_ID` | `zai-glm-4.6` | Main model |
 | `ROUTER_MODEL` | same as `MODEL_ID` | Persona classifier model |
+| `OURO_CONTEXT_LIMIT` | `64000` | The model's context window, in tokens |
+| `OURO_MAX_OUTPUT_TOKENS` | `8192` | Longest reply per model call |
+| `OURO_TEMPERATURE` | `0.1` | Sampling temperature |
+| `OURO_MAX_TURNS` | `60` | Model calls per request (main agent) |
+| `OURO_WORKER_MAX_TURNS` | `30` | Model calls per task (workers) |
+| `OURO_MAX_TOOL_OUTPUT` | `12000` | Longest tool output the model sees, in characters |
+| `OURO_BASH_TIMEOUT_MS` | `120000` | Default timeout for shell commands |
+| `OURO_DISABLED_TOOLS` | — | Comma-separated tools to hide, e.g. `web_search,fetch_url` |
+| `OURO_RUN_LOG_DIR` | `runs/` in the install folder | Where run logs go; `off` turns them off |
 
-Turn limits (20 and 15) and parallel tool calls (4) are set in code.
+Parallel tool calls (4) are set in code.
 
 ---
 
@@ -228,17 +243,19 @@ Turn limits (20 and 15) and parallel tool calls (4) are set in code.
 ```
 ouro/
 ├── cli.py              # Terminal UI and approval prompt
-├── main.py             # Main agent and its loop
+├── main.py             # Main agent
 ├── tool_registry.py    # Loads tools, runs them, checks approval
 ├── ouro.bat            # Windows launcher
 ├── agents/
+│   ├── core.py         # Agent loop shared by main agent and workers
 │   ├── router.py       # Persona classifier
 │   └── worker.py       # Worker agent (no spawning)
 ├── tools/              # 13 tools, loaded automatically
 ├── utils/
 │   ├── config.py       # Settings and the AgentEvent type
 │   ├── context.py      # Memory and token budgeting
-│   ├── prompts.py      # Persona prompts
+│   ├── prompts.py      # Shared working method + persona focus
+│   ├── runlog.py       # JSONL run logs
 │   ├── schema_helper.py# @tool decorator and JSON schemas
 │   └── secure_fs.py    # Path sandbox and blocklist
 ├── tests/              # pytest suite
@@ -269,6 +286,10 @@ python eval/verify_tasks.py
 ## Troubleshooting
 
 **`401 Unauthorized`:** check that the right key for your backend is in `.env` and that no old `OPENAI_API_KEY` system variable is overriding it. Restart after editing `.env`.
+
+**`Model ... is not available`:** the key can't use that `MODEL_ID`. Ask the provider which models your key can use and set one in `.env`.
+
+**`needs payment or credit`:** the provider wants credit on the account before it answers (HTTP 402).
 
 **`429 queue_exceeded`:** the provider's free tier is busy. Wait 30 seconds and retry, or set a smaller `MODEL_ID`.
 

@@ -107,7 +107,7 @@ from rich.markup import escape
 
 from main import Agent, AgentEvent, Config
 from agents.router import route_persona
-from tool_registry import get_all_tool_schemas, set_approver
+from tool_registry import get_all_tool_schemas, set_approver, set_question_handler
 
 # ─────────────────────────────────────────────
 #  Console & Style
@@ -282,20 +282,34 @@ def approve_tool_call(tool_name: str, args: dict) -> bool:
 #  Question Tool Callback
 # ─────────────────────────────────────────────
 
-async def question_callback(questions: list) -> list:
-    """
-    Async callback wired into question_tool so the agent can ask
-    the user mid-execution without blocking the event loop.
-    """
-    console.print(Rule("[bold yellow]⟳ Agent needs your input[/bold yellow]", style="yellow"))
+def ask_questions(questions: list) -> list:
+    """Ask the user the agent's questions (question_tool). Empty answers are allowed."""
+    console.print(Rule("[bold yellow]⟳ Ouro needs your input[/bold yellow]", style="yellow"))
     answers = []
-    session = PromptSession()
     for q in questions:
-        console.print(f"  [bold cyan]?[/bold cyan] {q}")
-        ans = await session.prompt_async("  ❯ ", style=prompt_style)
+        console.print(f"  [bold cyan]?[/bold cyan] {escape(_printable(q))}", highlight=False)
+        try:
+            ans = console.input("  [bold cyan]❯ [/bold cyan]")
+        except (EOFError, KeyboardInterrupt):
+            ans = ""
         answers.append(ans.strip())
     console.print(Rule(style="yellow"))
     return answers
+
+
+def format_stats(stats: dict) -> str:
+    """One dim line of totals for a request: steps, tools, tokens, cost, time."""
+    def k(n):
+        return f"{n / 1000:.1f}k" if n >= 1000 else str(n)
+    parts = [
+        f"{stats.get('model_calls', 0)} model calls",
+        f"{stats.get('tool_calls', 0)} tool calls",
+        f"{k(stats.get('prompt_tokens', 0))} in / {k(stats.get('completion_tokens', 0))} out tokens",
+    ]
+    if stats.get("cost") is not None:
+        parts.append(f"${stats['cost']:.4f}")
+    parts.append(f"{stats.get('seconds', 0):.0f}s")
+    return "  ·  ".join(parts)
 
 # ─────────────────────────────────────────────
 #  Main Loop
@@ -375,7 +389,10 @@ async def main_loop(persona: str = "auto"):
                     console.print(f"[red]Unknown persona '{new_persona}'. Choose: coder, debugger, default[/red]")
                     continue
                 try:
-                    agent = Agent(persona=new_persona)
+                    if agent is None:
+                        agent = Agent(persona=new_persona)
+                    else:
+                        agent.set_persona(new_persona)
                     current_persona = new_persona
                     auto_mode = False
                     color = _persona_color(new_persona)
@@ -384,25 +401,29 @@ async def main_loop(persona: str = "auto"):
                     console.print(f"[red]Failed to switch persona: {e}[/red]")
                 continue
 
-            # ── Auto-routing (lazy agent init) ────────────────────
-            if agent is None:
-                if auto_mode:
-                    with Live(
-                        Spinner("dots2", text=" [dim]Routing...[/dim]"),
-                        refresh_per_second=10,
-                        transient=True,
-                    ):
-                        current_persona, route_method = route_persona(user_input)
-
-                    color = _persona_color(current_persona)
+            # ── Auto-routing: pick a persona for every message ────
+            if auto_mode:
+                with Live(
+                    Spinner("dots2", text=" [dim]Routing...[/dim]"),
+                    refresh_per_second=10,
+                    transient=True,
+                ):
+                    routed, route_method = route_persona(user_input)
+                if agent is None or routed != current_persona:
+                    color = _persona_color(routed)
                     method_badge = (
                         "[dim cyan][llm][/dim cyan]"          if route_method == "llm"
                         else "[dim yellow][cache][/dim yellow]" if route_method == "cache"
                         else "[dim red][fallback][/dim red]"
                     )
                     console.print(
-                        f"[dim]→ [{color}]{current_persona.upper()}[/{color}] persona  {method_badge}[/dim]"
+                        f"[dim]→ [{color}]{routed.upper()}[/{color}] persona  {method_badge}[/dim]"
                     )
+                current_persona = routed
+                if agent is not None:
+                    agent.set_persona(current_persona)
+
+            if agent is None:
                 try:
                     agent = Agent(persona=current_persona)
                 except Exception as e:
@@ -426,7 +447,15 @@ async def main_loop(persona: str = "auto"):
                     finally:
                         live.start()
 
+                def ask(questions):
+                    live.stop()
+                    try:
+                        return ask_questions(questions)
+                    finally:
+                        live.start()
+
                 set_approver(approve)
+                set_question_handler(ask)
 
                 for event in agent.chat(user_input):
 
@@ -475,23 +504,21 @@ async def main_loop(persona: str = "auto"):
                         live.start()
                         live.update(Spinner("dots2", text=f" [{color}]Thinking...[/{color}]"))
 
-                    elif event.type == "question":
+                    elif event.type == "info":
                         live.stop()
-                        try:
-                            q_args = json.loads(event.content) if isinstance(event.content, str) else event.content
-                            questions = q_args if isinstance(q_args, list) else [str(q_args)]
-                            answers = await question_callback(questions)
-                            event.answers = answers
-                        except Exception as e:
-                            console.print(f"[red]Question handling error: {e}[/red]")
+                        console.print(f"[dim yellow]ℹ {escape(str(event.content))}[/dim yellow]")
                         live.start()
+
+                    elif event.type == "stats":
+                        live.stop()
+                        console.print(f"[dim]{format_stats(event.content or {})}[/dim]")
 
                     elif event.type == "answer":
                         live.stop()
                         console.print(
                             Panel(
                                 Markdown(event.content),
-                                title=f"[bold {color}]✦ Copilot[/bold {color}]",
+                                title=f"[bold {color}]✦ Ouro[/bold {color}]",
                                 border_style=color,
                                 padding=(1, 2),
                             )

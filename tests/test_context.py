@@ -100,19 +100,16 @@ def test_huge_tool_result_is_truncated():
 
 def test_long_agent_session_stays_valid(monkeypatch):
     """Drive the real Agent loop for 20 turns with a fake model and large tool output."""
+    import agents.core
     import main
-    from utils.prompts import get_system_prompt
 
-    agent = main.Agent.__new__(main.Agent)
-    agent.persona = "coder"
-    agent.system_prompt = get_system_prompt("coder")
+    agent = main.Agent(client=object(), log=False)
     agent.memory = ContextManager(agent.system_prompt, model_limit=8000, max_output=1000)
-    agent.tools = []
 
     sent = []
     turn = {"n": 0}
 
-    def fake_llm():
+    def fake_llm(**kwargs):
         msgs = agent.memory.get_messages()
         assert_valid_sequence(msgs)
         sent.append(len(msgs))
@@ -124,8 +121,50 @@ def test_long_agent_session_stays_valid(monkeypatch):
         return NS(choices=[NS(message=msg)])
 
     monkeypatch.setattr(agent, "_call_llm_with_retry", fake_llm)
-    monkeypatch.setattr(main, "execute_tool_call", lambda name, args: "w" * 5000)
+    monkeypatch.setattr(agents.core, "execute_tool_call", lambda name, args: "w" * 5000)
 
     events = list(agent.chat("build it"))
-    assert events[-1].type == "answer"
+    assert events[-2].type == "answer"
+    assert events[-1].type == "stats"
     assert turn["n"] == 20
+
+
+def test_old_steps_are_shortened_before_dropped():
+    m = ContextManager(SYSTEM, model_limit=6000, max_output=500)
+    m.add_message("user", "fix it")
+    for i in range(12):
+        m.add_tool_calls(sdk_message(f"t{i}"))
+        m.add_message("tool", "z" * 4000, tool_call_id=f"t{i}")
+    out = m.get_messages()
+    assert_valid_sequence(out)
+    tool_msgs = [x for x in out if x["role"] == "tool"]
+    assert tool_msgs[-1]["content"] == "z" * 4000              # newest kept in full
+    hidden = [x for x in tool_msgs if x["content"].startswith("[Earlier read_file output hidden")]
+    assert len(hidden) >= 8                                     # most older steps kept, shortened
+    assert len(tool_msgs) == 12                                 # nothing dropped
+    assert m.messages[-1]["content"] == "z" * 4000              # stored history is untouched
+
+
+def test_shortened_steps_keep_valid_arguments():
+    m = ContextManager(SYSTEM, model_limit=3000, max_output=500)
+    m.add_message("user", "write files")
+    for i in range(4):
+        calls = [NS(id=f"w{i}", function=NS(name="write_file",
+                    arguments=json.dumps({"file_path": f"f{i}.py", "content": "x" * 3000})))]
+        m.add_tool_calls(NS(content=None, tool_calls=calls))
+        m.add_message("tool", "ok", tool_call_id=f"w{i}")
+    out = m.get_messages()
+    assert_valid_sequence(out)
+    first_call = next(x for x in out if x.get("tool_calls"))
+    args = json.loads(first_call["tool_calls"][0]["function"]["arguments"])
+    assert args["file_path"] == "f0.py"
+    assert len(args["content"]) < 400
+
+
+def test_set_system_prompt_keeps_history():
+    m = ContextManager(SYSTEM)
+    m.add_message("user", "hello")
+    m.set_system_prompt({"role": "system", "content": "new persona"})
+    out = m.get_messages()
+    assert out[0]["content"] == "new persona"
+    assert out[1]["content"] == "hello"
