@@ -183,12 +183,12 @@ The full plan is in **[docs/self-improvement-plan.md](docs/self-improvement-plan
 | Phase | What | Status |
 |---|---|:---:|
 | 0 | Fix bugs that would distort scores; add tests | ✅ Done |
-| 1 | Task set: 16 small coding tasks with hidden tests | ✅ Done |
-| 2 | Headless runner in Docker, baseline score | ⏳ Next |
+| 1 | Task sets: SWE-bench Verified (training + Verified Mini) and fresh SWE-rebench tasks | ⏳ In progress |
+| 2 | Runner and grader in Docker, OpenRouter, baseline score and cost | ⬜ |
 | 3 | Prompts stored as editable variants | ⬜ |
 | 4 | Reflective loop (GEPA-style): learn from failed runs, keep what helps | ⬜ |
 | 5 | Evolve tool code too (optional) | ⬜ |
-| 6 | Held-out evaluation, charts and write-up | ⬜ |
+| 6 | Held-out evaluation vs leaderboards and mini-SWE-agent, write-up | ⬜ |
 
 Results will be reported on tasks the loop never sees while choosing changes.
 
