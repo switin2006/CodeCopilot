@@ -16,6 +16,7 @@ build/
 venv/
 env/
 .venv/
+.venv-eval/
 
 # ── Agent Runtime Data (do NOT commit — user-specific state) ──────
 memory_store.json
@@ -39,3 +40,6 @@ _book
 .idea/
 *.swp
 *.swo
+
+# ── Ouro run logs ─────────────────────────────────────────────────
+runs/

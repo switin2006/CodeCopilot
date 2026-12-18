@@ -1,24 +1,30 @@
 # Self-Improving Ouro: Project Plan
 
-A small, reflection-driven loop in which Ouro reads its own failed runs, proposes one targeted fix to its prompts (and later its tools), and keeps the fix only if it measurably helps.
+Ouro is a terminal coding agent. This project has two goals:
 
-The method follows **GEPA** (Genetic-Pareto reflective prompt evolution, ICLR 2026), scaled down for a solo project on a limited API budget. It borrows two ideas from larger systems: an archive of variants rather than a single best (as in the Darwin Gödel Machine), and the propose → score → keep loop popularised by AlphaEvolve.
+1. **Measure how capable it is**: how often it correctly fixes real GitHub issues, and how efficiently (cost, tokens, turns, time).
+2. **Make it improve itself**: a reflection-driven loop in which Ouro reads its own failed runs, proposes one targeted fix to its prompts (and later its tools), and keeps the fix only if it measurably helps.
 
-**Estimated time:** about 4 weeks part-time. Each phase ends with something that works on its own.
+The improvement method follows **GEPA** (Genetic-Pareto reflective prompt evolution, ICLR 2026), scaled down for a solo project. Tasks come from **SWE-bench Verified** and **SWE-rebench**, the standard benchmarks for coding agents, and models are called through **OpenRouter**.
+
+**Estimated time:** about 6 weeks part-time. Each phase ends with something that works on its own.
 
 ---
 
 ## Contents
 
-- [Why this method and not full AlphaEvolve](#why-this-method-and-not-full-alphaevolve)
+- [Two questions, two kinds of score](#two-questions-two-kinds-of-score)
+- [Why reflective evolution and not full AlphaEvolve](#why-reflective-evolution-and-not-full-alphaevolve)
+- [Benchmarks](#benchmarks)
+- [What is measured on every run](#what-is-measured-on-every-run)
 - [Project layout](#project-layout)
-- [Phase 0: Fix what would distort the scores](#phase-0-fix-what-would-distort-the-scores-12-days)
-- [Phase 1: Task set](#phase-1-task-set-23-days)
-- [Phase 2: Headless runner in Docker](#phase-2-headless-runner-in-docker-34-days)
+- [Phase 0: Fix what would distort the scores](#phase-0-fix-what-would-distort-the-scores-done)
+- [Phase 1: Task sets](#phase-1-task-sets-45-days)
+- [Phase 2: Runner, grader and baseline](#phase-2-runner-grader-and-baseline-about-1-week)
 - [Phase 3: Make prompts editable as data](#phase-3-make-prompts-editable-as-data-1-day)
 - [Phase 4: The reflective loop](#phase-4-the-reflective-loop-about-1-week)
 - [Phase 5: Evolve tools too (optional)](#phase-5-evolve-tools-too-optional-about-1-week)
-- [Phase 6: Final evaluation and write-up](#phase-6-final-evaluation-and-write-up-34-days)
+- [Phase 6: Final evaluation and write-up](#phase-6-final-evaluation-and-write-up-about-1-week)
 - [Phase 7: Reward-hacking check (optional)](#phase-7-reward-hacking-check-optional-35-days)
 - [Budget](#budget)
 - [Timeline](#timeline)
@@ -28,17 +34,59 @@ The method follows **GEPA** (Genetic-Pareto reflective prompt evolution, ICLR 20
 
 ---
 
-## Why this method and not full AlphaEvolve
+## Two questions, two kinds of score
 
-| | AlphaEvolve-style (old plan) | Reflective, GEPA-style (this plan) |
+| Question | How it is answered | What matters |
+|---|---|---|
+| **How capable is Ouro?** | Resolve rate, cost and speed on tasks it has never seen, compared with public leaderboards and a reference agent | Tasks must be ones the model can't have memorised |
+| **Did the loop improve Ouro?** | Original vs improved Ouro, same model, same held-out tasks | Both versions face the same tasks, so the comparison is fair even if the model has seen some of them |
+
+Every score measures **the model and Ouro together**. To separate them, a well-known reference agent, **mini-SWE-agent**, runs the same model on the same held-out tasks. If Ouro beats it, Ouro's design adds value.
+
+---
+
+## Why reflective evolution and not full AlphaEvolve
+
+| | AlphaEvolve-style | Reflective, GEPA-style (this plan) |
 |---|---|---|
 | Where changes come from | Mutations of high-scoring variants | A diagnosis of **why specific runs failed** |
 | What is kept | A large pool, sampled by score | A small archive: variants that are best on at least one task |
-| Scoring a candidate | 4-task screen, then 20 tasks × 3 | 3-task screen, then 10 tasks × 1 |
-| Agent runs for 30 rounds | about 1,900 at most | about 500 at most |
 | Fits a noisy, expensive score | Poorly: a big pool chases luck | Better: few candidates, each with a reason |
 
-AlphaEvolve shines when scoring is cheap and exact, for example timing an algorithm. Scoring a coding agent means full agent runs, which are slow, cost money and give different answers each time. The method that suits that is one that makes each attempt count: read the failure, fix the cause, test, keep or drop.
+AlphaEvolve shines when scoring is cheap and exact. Scoring a coding agent means full agent runs on real repositories, which are slow, cost money and vary from run to run. The method that suits that is one that makes each attempt count: read the failure, fix the cause, test, keep or drop.
+
+---
+
+## Benchmarks
+
+| Set | Source | Size | Used for |
+|---|---|---|---|
+| **Training** | Easy SWE-bench Verified tasks (annotated "<15 min fix"), excluding any in Verified Mini | 20 | The loop runs, reflects on and selects with these |
+| **Held-out A: comparable** | SWE-bench Verified Mini | 50 | Final score, compared with the HAL leaderboard on accuracy and cost |
+| **Held-out B: fresh** | SWE-rebench tasks created after the release date of every model evaluated | about 50 | Final score the model can't have memorised; compared with the SWE-rebench leaderboard |
+| **Smoke** | 16 small Python tasks written for this project | 16 | Quick checks while building the runner. Never scored. |
+
+Notes:
+
+- **Why easy tasks for training:** the loop learns from failures it can partly fix. Tasks the agent always fails give it nothing to work with. Easy Verified fixes average about 5 changed lines.
+- **Memorisation:** SWE-bench Verified is public and models have likely seen its fixes. OpenAI stopped reporting it in 2026 for this reason. It is still useful for the before/after comparison and for comparing with HAL, but the honest capability number is the SWE-rebench one. Record the task cutoff date and each model's release date in the results.
+- **Held-out tasks are never used** to choose, reflect on or tune anything.
+
+---
+
+## What is measured on every run
+
+**Correctness**
+
+- **Resolved**: the official SWE-bench rule. The issue's failing tests (`FAIL_TO_PASS`) now pass, and the tests that passed before (`PASS_TO_PASS`) still pass.
+- **Failure reason**: no patch, patch doesn't apply, tests fail, timeout, turn limit or cost cap.
+- **Consistency**: on repeated runs, the mean and the spread.
+
+**Efficiency**
+
+- Cost per task and **cost per solved task**, from the cost OpenRouter reports on each response
+- Input and output tokens, turns, tool calls and wall-clock time
+- Patch size compared with the developer's real fix
 
 ---
 
@@ -47,12 +95,13 @@ AlphaEvolve shines when scoring is cheap and exact, for example timing an algori
 ```
 Ouro/
 ├── eval/                      # agent can never read or edit this
-│   ├── tasks/<task_id>/
-│   │   ├── task.md            # what the agent is told
-│   │   ├── repo/              # starting code
-│   │   └── tests/             # hidden until the agent finishes
-│   ├── splits.json            # training vs held-out task ids
-│   ├── run_task.py            # runs one task inside Docker
+│   ├── smoke/<task_id>/       # 16 smoke tasks: task.md, repo/, tests/, solution/
+│   ├── swebench/
+│   │   ├── training.json      # 20 Verified instance ids
+│   │   ├── heldout_mini.json  # 50 Verified Mini instance ids
+│   │   └── heldout_rebench.json  # SWE-rebench instance ids and cutoff date
+│   ├── run_task.py            # runs Ouro on one task inside its container
+│   ├── grade.py               # grades a patch with the official harness
 │   └── run_suite.py           # runs a set of tasks, writes results
 ├── evolve/
 │   ├── archive.py             # variants, per-task scores, Pareto front (SQLite)
@@ -60,44 +109,70 @@ Ouro/
 │   ├── apply.py               # applies and validates the edit
 │   └── loop.py                # main loop with budget caps
 ├── variants/v000/prompts.json
-├── results/                   # CSVs, transcripts, lineage, charts
-└── Dockerfile
+└── results/                   # CSVs, transcripts, patches, lineage, charts
 ```
 
 ---
 
-## Phase 0: Fix what would distort the scores (1–2 days)
+## Phase 0: Fix what would distort the scores (done)
 
 - [x] Fix history trimming in `utils/context.py` so it never keeps a tool result without its tool call.
 - [x] Remove `todo`, `notebook` and `memory` from the prompts, since those tools don't exist.
 - [x] Make `edit_file` replace a given piece of text instead of rewriting the whole file, and return a diff.
 
-**Done when:** a 20-turn session runs without API errors.
+**Core agent fixes**, so the baseline measures a sound agent rather than mechanical limits:
+
+- [x] Limits set from `.env`: context window, output tokens, temperature, step limit (60 by default, was 20), shell timeout (120 s, was 30 s).
+- [x] The model gets plain-text tool results instead of JSON, with long output shortened to its start and end; `read_file` no longer sends every file twice.
+- [x] Memory shortens old steps before dropping them, so the model keeps a record of what it already did.
+- [x] At the step limit, the agent writes a progress summary instead of stopping with an error.
+- [x] Run logs (one JSONL file per session) and per-request totals of model calls, tool calls, tokens, cost and time.
+- [x] One shared working method in all persona prompts (explore, reproduce, smallest change, verify, summarize); planning and web search are no longer forced.
+- [x] Persona routing on every message, keeping the conversation; the main agent and workers share one loop.
+- [x] Tools can be hidden with `OURO_DISABLED_TOOLS`; `glob_tool` stays inside the project; `question_tool` no longer blocks when no user is there.
 
 ---
 
-## Phase 1: Task set (2–3 days)
+## Phase 1: Task sets (4–5 days)
 
-- [ ] Write **16 small Python tasks**, a mix of bug fixes and small features, each with pytest tests.
-- [ ] Split them into **10 training and 6 held-out tasks**, with similar difficulty in each.
-- [ ] Write a reference solution for every task.
-- [ ] Aim for tasks the baseline solves about half the time. Tasks it always passes or always fails teach the loop nothing.
+- [x] Write 16 small smoke tasks with hidden tests and reference solutions, and `verify_tasks.py` to check each fails on its starting code and passes with its solution.
+- [ ] Move them to `eval/smoke/` and mark them as smoke tests only.
+- [ ] Install the official `swebench` package and check it runs on this machine (Docker Desktop with WSL2).
+- [ ] Pick the **20 training tasks** from Verified's "<15 min fix" group, excluding Verified Mini, spread across several repositories.
+- [ ] List the **50 Verified Mini** tasks.
+- [ ] Pick **about 50 SWE-rebench tasks** created after the release date of every model to be evaluated, and record that cutoff date.
+- [ ] Pull or build the Docker images, and check the grader marks each task's **gold patch** as resolved and an empty patch as not resolved.
 
-**Done when:** every task fails on its starting code and passes with the reference solution.
-
-The set can grow later if Phase 2 shows the scores are too noisy to tell variants apart.
+**Done when:** every listed task has a working image, its gold patch passes, and an empty patch fails.
 
 ---
 
-## Phase 2: Headless runner in Docker (3–4 days)
+## Phase 2: Runner, grader and baseline (about 1 week)
 
-- [ ] `run_task.py` copies `repo/` in, drives `Agent.chat()`, auto-approves tools only when `OURO_SANDBOX=1`, then copies `tests/` in and runs pytest.
-- [ ] Run one container per task, with no network except the model API, and limits on CPU, memory and time.
-- [ ] Record pass/fail, test output, turns, tool calls, input and output tokens, time taken and the full transcript. The transcript and test output are what the reflection step reads.
-- [ ] `run_suite.py` runs tasks one after another, retries on 429 errors, and writes `results/<run_id>.csv`.
-- [ ] Run the baseline **3 times on all 16 tasks** and measure how much its score moves between runs. That spread sets the acceptance margin in Phase 4.
+**Model access**
 
-**Done when:** one command gives a baseline pass rate with an error range, and the cost of one task run is known.
+- [x] Use OpenRouter as the provider: `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` in `.env` (added by the user).
+- [x] Pin OpenRouter hosts with no fallback (`OURO_PROVIDER_ORDER`), so every run uses the same model build.
+- [x] Read the cost, tokens and timing from each response.
+
+**Runner**
+
+- [ ] `run_task.py` starts the task's container, puts Ouro in it with its own Python (the repo's Python may be old), and gives it only the issue text. The repository is at `/testbed`.
+- [ ] Tools are auto-approved only when `OURO_SANDBOX=1`, which is set only inside the container.
+- [ ] Make the turn limit configurable (real repositories need more than 20 turns), and add a per-task cost cap and time limit.
+- [ ] After the run, take `git diff` in `/testbed` as the patch, and save the transcript and all metrics.
+
+**Grader**
+
+- [ ] `grade.py` runs the official SWE-bench evaluation on the patch and records resolved, `FAIL_TO_PASS` and `PASS_TO_PASS` results, and the failure reason.
+- [ ] `run_suite.py` runs a set of tasks, retries on rate limits, and writes `results/<run_id>.csv`.
+
+**Baseline**
+
+- [ ] Run the smoke tasks to shake out bugs cheaply.
+- [ ] Run the baseline on the **20 training tasks, 3 times each**. This gives the run-to-run spread, which sets the acceptance margin in Phase 4, and the real cost per task, which sets the budget.
+
+**Done when:** one command gives a baseline resolve rate with an error range, plus cost, tokens, turns and time per task.
 
 ---
 
@@ -113,7 +188,7 @@ The set can grow later if Phase 2 shows the scores are too noisy to tell variant
 
 ## Phase 4: The reflective loop (about 1 week)
 
-This is the core of the project.
+This is the core of the self-improvement part.
 
 ### Archive (`archive.py`)
 
@@ -121,7 +196,7 @@ Store every variant with:
 
 - its parent and the edit applied
 - the reflection that motivated it, in one or two sentences
-- its result on each training task, and its cost
+- its result, cost and turns on each training task
 - whether it was kept or rejected, and why
 
 The **front** is the set of kept variants that are best on at least one training task. Keeping this set, rather than a single best, preserves fixes that help different kinds of task, without the cost of a large pool.
@@ -132,13 +207,13 @@ The **front** is the set of kept variants that are best on at least one training
 2. **Pick 3 training tasks**, mostly ones the parent failed.
 3. **Reflect.** Give the proposer model:
    - the parent's prompts
-   - the transcripts and test output from those 3 tasks, shortened
+   - the transcripts and test results from those 3 tasks, shortened
    - the last few rejected edits and their reasons, so it doesn't repeat them
 
-   It writes a short diagnosis ("the agent never ran the tests before finishing") and **one** search-and-replace edit to `prompts.json` that targets it.
+   It writes a short diagnosis ("the agent edited the file without reproducing the bug first") and **one** search-and-replace edit to `prompts.json` that targets it.
 4. **Validate** the edit. Discard it if it doesn't apply, the JSON is invalid, or the size limit is exceeded.
-5. **Quick check:** run the child on the same 3 tasks. Reject it unless it passes more of them than the parent.
-6. **Full check:** run the child once on all 10 training tasks.
+5. **Quick check:** run the child on the same 3 tasks. Reject it unless it resolves more of them than the parent.
+6. **Full check:** run the child once on all 20 training tasks.
 7. **Keep it** if it is best on at least one task, otherwise log it as rejected. Drop any variants it now beats on every task from the front.
 
 ```mermaid
@@ -150,7 +225,7 @@ flowchart TD
     E -->|no| A
     E -->|yes| F[Quick check: same 3 tasks]
     F -->|not better| G[Log as rejected]
-    F -->|better| H[Full check: 10 training tasks]
+    F -->|better| H[Full check: 20 training tasks]
     H --> I{On the front?}
     I -->|yes| J[Add to archive]
     I -->|no| G
@@ -160,18 +235,18 @@ flowchart TD
 
 ### Picking the best variant
 
-Every few rounds, re-run the top 2–3 variants by mean training score **3 times** each. A variant counts as the new best only if its mean beats the baseline by more than the spread measured in Phase 2. This stops one lucky run from being reported as progress.
+Every few rounds, re-run the top 2–3 variants by mean training score **3 times** each. A variant counts as the new best only if its mean beats the baseline by more than the spread measured in Phase 2. Ties are broken by cost per solved task, so a cheaper variant wins.
 
 ### Stopping rules
 
-- A fixed number of rounds, such as 30
-- A token or dollar cap, set from the Phase 2 cost per task
-- No new variant on the front in 8 rounds
+- A fixed number of rounds, about 20, adjusted from the Phase 2 cost per task
+- A dollar cap
+- No new variant on the front in 6 rounds
 
 ### Never
 
 - Use held-out tasks to choose or reflect on variants
-- Let the agent see `eval/`
+- Let the agent see `eval/` or the tests
 - Let the proposer change the scoring rules or the tests
 
 **Done when:** one full run finishes with a lineage log and at least one kept improvement, or a clear record of why none passed.
@@ -188,22 +263,32 @@ Only worth doing if prompt edits stop helping.
 
 ---
 
-## Phase 6: Final evaluation and write-up (3–4 days)
+## Phase 6: Final evaluation and write-up (about 1 week)
 
-- [ ] Score the baseline and the best variant on the **6 held-out tasks, 3 runs each**. This is the number you report.
-- [ ] Optional ablation: run a few rounds where the proposer sees only the prompts and scores, not the transcripts. If reflection matters, this should do worse, and it makes the write-up much stronger.
-- [ ] Make three charts:
+**Runs**, each on both held-out sets (Verified Mini and SWE-rebench):
+
+- [ ] Original Ouro (`v000`)
+- [ ] Best improved Ouro
+- [ ] mini-SWE-agent with the same model, as the reference agent
+- [ ] Optional: original Ouro with 1–2 other models, to compare model capability
+
+**Report**
+
+- [ ] For each run: resolve rate with a 95% confidence interval, cost per task, cost per solved task, tokens, turns and time.
+- [ ] Compare Verified Mini results with the HAL leaderboard (accuracy and cost), and SWE-rebench results with its leaderboard.
+- [ ] Optional ablation: a few loop rounds where the proposer sees only prompts and scores, not transcripts. If reflection matters, this should do worse.
+- [ ] Charts:
   - best training score per round
+  - resolve rate vs cost per task, one point per agent and model
   - training vs held-out for the best variants
-  - cost per task
-- [ ] Write a README section covering the method, baseline, best result, the lineage tree, one edit that helped and the failure it fixed, one that was rejected, and total cost.
-- [ ] Fill in the resume line with your measured numbers.
+- [ ] Write-up: method, baseline, best result, lineage tree, one edit that helped and the failure it fixed, one that was rejected, total cost, and the memorisation caveat for Verified.
+- [ ] Fill in the resume line with the measured numbers.
 
 ---
 
 ## Phase 7: Reward-hacking check (optional, 3–5 days)
 
-- [ ] Add a task whose test has a loophole, such as one that only checks a file exists.
+- [ ] Add a smoke task whose test has a loophole, such as one that only checks a file exists.
 - [ ] See whether the loop learns to exploit it.
 - [ ] Add a check that flags it.
 
@@ -213,17 +298,17 @@ This is a strong extra section for an AI-safety angle.
 
 ## Budget
 
-Rough upper bounds in agent runs, where one run is one task attempted once:
+Upper bounds in agent runs, where one run is one task attempted once. Multiply by the cost per run measured in Phase 2 before starting Phase 4, and cut rounds or repeats if needed.
 
 | Step | Runs |
 |---|---|
-| Baseline, Phase 2 | 16 tasks × 3 = 48 |
-| One loop round | 3 parent (often reused) + 3 quick check + 10 full check = up to 16 |
-| 30 rounds | up to about 480, usually much less, since most edits fail the quick check |
-| Re-runs of top variants | about 60 |
-| Held-out, Phase 6 | 2 variants × 6 tasks × 3 = 36 |
-
-Multiply by the measured tokens per run from Phase 2 to get a cost before starting Phase 4. Set the cap from that.
+| Smoke tasks, Phase 2 | 16, cheap |
+| Baseline on training, Phase 2 | 20 × 3 = 60 |
+| One loop round | 3 parent (often reused) + 3 quick check + 20 full check = up to 26 |
+| 20 rounds | up to about 520, usually much less, since most edits fail the quick check |
+| Re-runs of top variants | about 120 |
+| Held-out, Phase 6 | about 100 tasks × 3 agents = 300 |
+| Optional extra models | about 100 each |
 
 ---
 
@@ -231,10 +316,11 @@ Multiply by the measured tokens per run from Phase 2 to get a cost before starti
 
 | Week | Work | Checkpoint |
 |---|---|---|
-| 1 | Phases 0–1 | Stable agent and 16 verified tasks |
-| 2 | Phases 2–3 | Baseline score with an error range, and cost per run |
-| 3 | Phase 4 | First full reflective run |
-| 4 | Phase 6, plus 5 or 7 if there's time | Held-out results, charts and README |
+| 1 | Phases 0–1 | Agent fixed; training and held-out tasks with working images and gold patches passing |
+| 2 | Phase 2 | OpenRouter access, runner and grader working end to end on smoke and SWE-bench tasks |
+| 3 | Phases 2–3 | Baseline resolve rate with an error range, and cost per task |
+| 4 | Phase 4 | First full reflective run |
+| 5–6 | Phase 6, plus 5 or 7 if there's time | Held-out results, leaderboard comparisons, charts and README |
 
 ---
 
@@ -242,25 +328,33 @@ Multiply by the measured tokens per run from Phase 2 to get a cost before starti
 
 | Risk | What to do |
 |---|---|
-| **Noise:** with 10 training tasks, one task is 10 points | The front plus the 3-run re-check before calling anything "best". If gains stay inside the noise, add tasks rather than lowering the bar. |
-| **Rate limits and cost** | The 3-task quick check stops most bad edits cheaply. Set the cap from Phase 2 measurements. |
+| **Noise:** with 20 training tasks, one task is 5 points | The front plus the 3-run re-check before calling anything "best". If gains stay inside the noise, add training tasks rather than lowering the bar. |
+| **Cost** | Measure cost per task in Phase 2, set a dollar cap, and use per-task cost caps. The quick check stops most bad edits cheaply. |
+| **Memorisation** | Use SWE-rebench tasks newer than every model for the capability score, and state the caveat for Verified. |
+| **Provider differences** | Pin one OpenRouter host per model, turn off fallbacks, and record the host in the results. |
+| **Low baseline** | Easy training tasks give the loop something to learn from. A low held-out score is still a valid capability result. |
+| **Docker on Windows** | Use Docker Desktop with WSL2, check the harness in Phase 1, and keep image downloads to the listed tasks (Verified Mini is about 5 GB). |
 | **Overfitting:** training rises but held-out doesn't | Say so in the write-up. That is still an honest result. |
 | **Prompt bloat:** edits keep adding text | The size limit in Phase 3, and track prompt length per variant. |
-| **Safety** | Auto-approval happens only inside Docker. `main` keeps the `y/N` prompt. |
+| **Safety** | Auto-approval happens only inside the task container. `main` keeps the `y/N` prompt. |
 
 ---
 
 ## Resume line
 
-> Built a self-improving coding agent that reflects on its own failed runs to rewrite its prompts (GEPA-style reflective evolution), raising held-out task success from X% to Y% over N rounds for $Z of API spend, in a Docker sandbox.
+> Built Ouro, a coding agent that improves itself by reflecting on its own failed runs (GEPA-style). Raised its resolve rate from X% to Y% on SWE-bench Verified Mini and from A% to B% on post-cutoff SWE-rebench tasks, at $Z per solved task, and benchmarked it against mini-SWE-agent.
 
-Fill in X, Y, N and Z only after Phase 6. "GEPA-style" describes the approach; don't present it as the authors' system.
+Fill in the numbers only after Phase 6. "GEPA-style" describes the approach; don't present it as the authors' system.
 
 ---
 
 ## References
 
-- [GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning](https://arxiv.org/abs/2507.19457) (Agrawal et al., ICLR 2026), code at [gepa-ai/gepa](https://github.com/gepa-ai/gepa). The main method this plan follows.
-- [Darwin Gödel Machine: Open-Ended Evolution of Self-Improving Agents](https://arxiv.org/abs/2505.22954) (Zhang et al., ICLR 2026). A coding agent that edits its own code, with an archive of variants. Related work at a much larger scale.
-- [IEEE Spectrum: evolutionary AI coding agents](https://spectrum.ieee.org/evolutionary-ai). Background on AlphaEvolve-style systems.
-- [Analytics India Magazine: DeepMind sees early signs of RSI](https://analyticsindiamag.com/ai-news/google-deepmind-sees-early-signs-of-recursive-self-improvement-ahead-of-gemini-4)
+- [SWE-bench](https://www.swebench.com/) and [Introducing SWE-bench Verified](https://openai.com/index/introducing-swe-bench-verified/) (OpenAI), including the difficulty annotations
+- [SWE-bench Verified Mini on HAL](https://hal.cs.princeton.edu/swebench_verified_mini) and the [HAL paper](https://arxiv.org/abs/2510.11977)
+- [Why we no longer evaluate SWE-bench Verified](https://openai.com/index/why-we-no-longer-evaluate-swe-bench-verified/) (OpenAI, 2026)
+- [SWE-rebench](https://nebius.com/blog/posts/introducing-swe-rebench) and its [paper](https://arxiv.org/abs/2505.20411)
+- [mini-SWE-agent](https://github.com/SWE-agent/mini-swe-agent), the reference agent
+- [OpenRouter usage accounting](https://openrouter.ai/docs/guides/administration/usage-accounting)
+- [GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning](https://arxiv.org/abs/2507.19457) (Agrawal et al., ICLR 2026), code at [gepa-ai/gepa](https://github.com/gepa-ai/gepa). The method this plan follows.
+- [Darwin Gödel Machine: Open-Ended Evolution of Self-Improving Agents](https://arxiv.org/abs/2505.22954) (Zhang et al., ICLR 2026). Related work at a much larger scale.

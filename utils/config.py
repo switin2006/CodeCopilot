@@ -14,44 +14,97 @@ _root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 load_dotenv(os.path.join(_root_dir, ".env"))
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, "").strip() or default)
+    except ValueError:
+        return default
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name, "").strip() or default)
+    except ValueError:
+        return default
+
+
+def _env_list(name: str) -> frozenset:
+    return frozenset(x.strip() for x in os.getenv(name, "").split(",") if x.strip())
+
+
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_OPENROUTER_MODEL = "deepseek/deepseek-v4.1-flash"
+
+
+def resolve_backend(env=None):
+    """
+    Work out (base_url, api_key, model_id) from environment variables.
+
+    - If OPENROUTER_API_KEY is set, Ouro uses OpenRouter. The model is
+      OPENROUTER_MODEL, else MODEL_ID if it is an OpenRouter id (they contain
+      a '/'), else the default. A leftover OPENAI_BASE_URL is ignored.
+    - Otherwise, if OPENAI_BASE_URL is set, Ouro uses that OpenAI-compatible
+      endpoint (e.g. a local model server) with OPENAI_API_KEY and MODEL_ID.
+    - Otherwise it expects OpenRouter, and asks for OPENROUTER_API_KEY.
+    """
+    env = os.environ if env is None else env
+
+    def get(name):
+        return (env.get(name) or "").strip()
+
+    if get("OPENROUTER_API_KEY") or not get("OPENAI_BASE_URL"):
+        model_id = get("MODEL_ID")
+        model = get("OPENROUTER_MODEL") or (model_id if "/" in model_id else "") or DEFAULT_OPENROUTER_MODEL
+        return OPENROUTER_BASE_URL, get("OPENROUTER_API_KEY"), model
+
+    return get("OPENAI_BASE_URL"), get("OPENAI_API_KEY"), get("MODEL_ID") or DEFAULT_OPENROUTER_MODEL
+
+
+_BASE_URL, _API_KEY, _MODEL_ID = resolve_backend()
+
+
+def _env_order(name: str) -> tuple:
+    return tuple(x.strip() for x in os.getenv(name, "").split(",") if x.strip())
+
+
 @dataclass(frozen=True)
 class Config:
     # ── Inference Backend ──────────────────────────────────────────
-    # Default: Cerebras (free tier, fast OpenAI-compatible inference, native
-    # tool calling). Override OPENAI_BASE_URL / OPENAI_API_KEY in .env to
-    # point at any other provider (HF Router, Groq, Together, Ollama, etc.).
-    HF_TOKEN: str          = os.getenv("HF_TOKEN", "")
-    OPENAI_BASE_URL: str   = os.getenv("OPENAI_BASE_URL", "https://api.cerebras.ai/v1")
-    # Pick the key that matches the active backend. We check provider-specific
-    # vars FIRST so a stray system-wide OPENAI_API_KEY (left over from another
-    # tool) doesn't get sent to the wrong provider.
-    OPENAI_API_KEY: str    = (
-        (os.getenv("CEREBRAS_API_KEY", "") if "cerebras" in os.getenv("OPENAI_BASE_URL", "https://api.cerebras.ai/v1") else "")
-        or (os.getenv("GROQ_API_KEY", "")  if "groq"     in os.getenv("OPENAI_BASE_URL", "") else "")
-        or (os.getenv("HF_TOKEN", "")      if "huggingface" in os.getenv("OPENAI_BASE_URL", "") else "")
-        or os.getenv("OPENAI_API_KEY", "")
-        or os.getenv("CEREBRAS_API_KEY", "")
-        or os.getenv("HF_TOKEN", "")
-    )
-
-    # Main model — zai-glm-4.6 on Cerebras (~1000 tokens/sec, strong native
-    # tool-calling). Override via env var MODEL_ID to swap in any model your
-    # Cerebras dashboard says you have access to, e.g.:
-    #   "llama3.1-8b"
-    #   "llama-3.3-70b"
-    #   "qwen-3-32b"
-    #   "qwen-3-coder-480b"
-    MODEL_ID: str          = os.getenv("MODEL_ID", "zai-glm-4.6")
+    # OpenRouter: one key, hundreds of models, cost reported on every response.
+    # A custom OpenAI-compatible endpoint also works; see resolve_backend() above.
+    OPENAI_BASE_URL: str   = _BASE_URL
+    OPENAI_API_KEY: str    = _API_KEY
+    MODEL_ID: str          = _MODEL_ID
+    IS_OPENROUTER: bool    = "openrouter.ai" in _BASE_URL
+    # OpenRouter only: comma-separated hosts to use, in order, e.g. "deepinfra,together".
+    # When set, OpenRouter won't fall back to other hosts, so every call runs the
+    # same model build. Useful for fair comparisons.
+    PROVIDER_ORDER: tuple  = _env_order("OURO_PROVIDER_ORDER")
 
     PERSONA: str           = "coder"
-    MODEL_CONTEXT_LIMIT: int = 32_000   # Qwen3-Coder supports 256k natively; capped to keep cost down
-    MAX_OUTPUT_TOKENS: int   = 4_096
+    # Every limit below can be set in .env, so it can match the model in use.
+    MODEL_CONTEXT_LIMIT: int = _env_int("OURO_CONTEXT_LIMIT", 64_000)   # model's context window, in tokens
+    MAX_OUTPUT_TOKENS: int   = _env_int("OURO_MAX_OUTPUT_TOKENS", 8_192)
+    TEMPERATURE: float       = _env_float("OURO_TEMPERATURE", 0.1)
     MAX_RETRIES: int         = 3
     RETRY_DELAY: int         = 2
 
     # ── Agentic Loop ───────────────────────────────────────────────
-    MAX_AGENTIC_TURNS: int  = 20   # max LLM→tool loops per user message
+    MAX_AGENTIC_TURNS: int  = _env_int("OURO_MAX_TURNS", 60)          # model calls per request
+    WORKER_MAX_TURNS: int   = _env_int("OURO_WORKER_MAX_TURNS", 30)   # same, for spawned workers
     MAX_PARALLEL_TOOLS: int = 4    # max concurrent tool executions
+
+    # ── Tools ──────────────────────────────────────────────────────
+    # Longest tool output the model sees; longer output keeps its start and end.
+    MAX_TOOL_OUTPUT_CHARS: int = _env_int("OURO_MAX_TOOL_OUTPUT", 12_000)
+    BASH_TIMEOUT_MS: int       = _env_int("OURO_BASH_TIMEOUT_MS", 120_000)
+    # Comma-separated tool names to hide from the model, e.g. "web_search,fetch_url".
+    DISABLED_TOOLS: frozenset  = _env_list("OURO_DISABLED_TOOLS")
+
+    # ── Run logs ───────────────────────────────────────────────────
+    # One JSONL file per session with every model call and tool call.
+    # Set OURO_RUN_LOG_DIR=off to turn logging off.
+    RUN_LOG_DIR: str = os.getenv("OURO_RUN_LOG_DIR", os.path.join(_root_dir, "runs"))
 
 
 

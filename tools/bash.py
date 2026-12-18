@@ -4,15 +4,18 @@ import json
 from typing import Optional
 from utils.schema_helper import tool
 from utils.secure_fs import resolve_path, SecurityError
+from utils.config import Config
 
 @tool
-def bash_tool(command: str, workdir: Optional[str] = None, timeout: int = 30000) -> str:
+def bash_tool(command: str, workdir: Optional[str] = None, timeout: int = Config.BASH_TIMEOUT_MS) -> str:
     """
-    Executes a bash command. Returns a JSON string with stdout, stderr, and exit_code.
-    
-    :param command: The bash command string to execute.
+    Runs a shell command in the project and returns its exit code, stdout and stderr.
+    Long output is shortened to its start and end, so prefer focused commands
+    (e.g. run one test file, or pipe through head/tail/grep).
+
+    :param command: The shell command to execute.
     :param workdir: Optional relative path to the working directory.
-    :param timeout: Timeout in milliseconds (default 30000).
+    :param timeout: Timeout in milliseconds.
     """
     # 1. Prepare the structure
     result = {

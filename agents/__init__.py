@@ -2,7 +2,8 @@
 Multi-agent system for Ouro.
 
 Components:
-    router.py   — fast keyword-based persona classifier (no API call)
+    core.py     — AgentCore: the agent loop shared by the main agent and workers
+    router.py   — persona classifier (model call, with a keyword fallback)
     worker.py   — WorkerAgent: isolated agent that cannot spawn sub-agents
     __init__.py — exports
 

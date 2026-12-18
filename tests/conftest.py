@@ -18,3 +18,11 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(secure_fs, "PROJECT_ROOT", root)
     monkeypatch.chdir(root)
     return root
+
+
+@pytest.fixture(autouse=True)
+def no_run_logs(monkeypatch):
+    """Tests never write run logs into the repo; a test can point them elsewhere."""
+    from utils.config import Config
+
+    monkeypatch.setattr(Config, "RUN_LOG_DIR", "off")

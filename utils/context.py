@@ -5,6 +5,11 @@ History is trimmed in whole blocks so the API never sees a broken sequence:
 an assistant message that made tool calls is always kept or dropped together
 with all of its tool results. The latest user request is always kept, so the
 model never loses sight of what it was asked to do.
+
+When the window fills up, older steps are first shortened: their tool
+results are replaced by a one-line note and long tool arguments are cut.
+The model still sees which actions it took, just not their full output.
+Only if that is not enough are the oldest steps dropped.
 """
 import json
 from typing import Any, Dict, List, Optional
@@ -12,6 +17,9 @@ from typing import Any, Dict, List, Optional
 # Hard cap on a single tool result. Anything bigger is cut, so one huge
 # file read can't push the rest of the conversation out of the window.
 MAX_TOOL_RESULT_CHARS = 24_000
+
+# In a shortened step, tool-call arguments longer than this are cut.
+MASKED_ARG_CHARS = 300
 
 
 def _assistant_dict(message: Any) -> Dict[str, Any]:
@@ -34,6 +42,22 @@ def _assistant_dict(message: Any) -> Dict[str, Any]:
     if tool_calls:
         msg["tool_calls"] = tool_calls
     return msg
+
+
+def _shorten_args(arguments: str) -> str:
+    """Cut long string values in a JSON arguments string, keeping it valid JSON."""
+    if len(arguments) <= MASKED_ARG_CHARS:
+        return arguments
+    try:
+        data = json.loads(arguments)
+    except (TypeError, ValueError):
+        return json.dumps({"note": f"arguments hidden ({len(arguments)} chars)"})
+    if isinstance(data, dict):
+        data = {
+            k: (v[:MASKED_ARG_CHARS] + f"... [{len(v)} chars]" if isinstance(v, str) and len(v) > MASKED_ARG_CHARS else v)
+            for k, v in data.items()
+        }
+    return json.dumps(data, ensure_ascii=False)
 
 
 class ContextManager:
@@ -89,13 +113,34 @@ class ContextManager:
                 blocks.append([msg])
         return blocks
 
+    def _mask_block(self, block: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """A shortened copy of a step: tool results become a note, long arguments are cut."""
+        names = {}
+        masked: List[Dict[str, Any]] = []
+        for msg in block:
+            if msg.get("tool_calls"):
+                calls = []
+                for tc in msg["tool_calls"]:
+                    fn = tc.get("function", {})
+                    names[tc.get("id")] = fn.get("name", "tool")
+                    calls.append({**tc, "function": {**fn, "arguments": _shorten_args(fn.get("arguments", "{}"))}})
+                masked.append({**msg, "tool_calls": calls})
+            elif msg.get("role") == "tool":
+                name = names.get(msg.get("tool_call_id"), "tool")
+                size = len(str(msg.get("content", "")))
+                masked.append({**msg, "content": f"[Earlier {name} output hidden to save space ({size} chars). Run it again if you need it.]"})
+            else:
+                masked.append(msg)
+        return masked
+
     def get_messages(self) -> List[Dict[str, Any]]:
         """
         Returns history that fits within the context window.
 
         Always kept: the system prompt, the latest user request (and any
         system notes just before it), and the newest block. Older blocks are
-        added newest-first while they fit.
+        added newest-first: in full while they fit, then shortened, then
+        dropped once even the shortened form no longer fits.
         """
         history = self.messages[1:]
 
@@ -117,13 +162,20 @@ class ContextManager:
 
         # Work done since the request, newest first, in whole blocks.
         kept_after: List[Dict[str, Any]] = []
+        kept_blocks = 0
+        masking = False
         for i, block in enumerate(reversed(self._blocks(after))):
             cost = sum(self._estimate_tokens(m) for m in block)
-            if i > 0 and cost > budget:
-                break       # always keep the newest block, even if it is large
-            budget -= cost
+            if i > 0 and (masking or cost > budget):
+                masking = True   # from here on, older steps are shortened
+                block = self._mask_block(block)
+                cost = sum(self._estimate_tokens(m) for m in block)
+                if cost > budget:
+                    break
+            budget -= cost       # the newest block is always kept, even if large
             kept_after = block + kept_after
-        dropped_after = len(kept_after) < len(after)
+            kept_blocks += 1
+        dropped_after = masking or kept_blocks < len(self._blocks(after))
 
         # Earlier conversation, only if everything since the request fit.
         kept_before: List[Dict[str, Any]] = []
@@ -136,6 +188,11 @@ class ContextManager:
                 kept_before = block + kept_before
 
         return [self.system_prompt] + kept_before + pinned + kept_after
+
+    def set_system_prompt(self, system_prompt: Dict[str, str]):
+        """Swap the system prompt (e.g. a new persona) without losing history."""
+        self.system_prompt = system_prompt
+        self.messages[0] = system_prompt
 
     def clear(self):
         self.messages = [self.system_prompt]
