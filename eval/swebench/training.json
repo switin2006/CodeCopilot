@@ -1,14 +1,7 @@
 {
   "dataset": "SWE-bench/SWE-bench_Verified",
-  "description": "20 '<15 min fix' Verified tasks, not in Verified Mini, seed 20261218",
+  "description": "8 '<15 min fix' Verified tasks, not in Verified Mini, seed 20261218",
   "tasks": [
-    {
-      "instance_id": "astropy__astropy-14995",
-      "repo": "astropy/astropy",
-      "created_at": "2023-06-27T19:48:18Z",
-      "difficulty": "<15 min fix",
-      "source": "SWE-bench/SWE-bench_Verified"
-    },
     {
       "instance_id": "astropy__astropy-7166",
       "repo": "astropy/astropy",
@@ -17,30 +10,9 @@
       "source": "SWE-bench/SWE-bench_Verified"
     },
     {
-      "instance_id": "django__django-11119",
-      "repo": "django/django",
-      "created_at": "2019-03-24T21:17:05Z",
-      "difficulty": "<15 min fix",
-      "source": "SWE-bench/SWE-bench_Verified"
-    },
-    {
-      "instance_id": "django__django-16801",
-      "repo": "django/django",
-      "created_at": "2023-04-26T07:23:56Z",
-      "difficulty": "<15 min fix",
-      "source": "SWE-bench/SWE-bench_Verified"
-    },
-    {
       "instance_id": "matplotlib__matplotlib-20859",
       "repo": "matplotlib/matplotlib",
       "created_at": "2021-08-19T09:03:04Z",
-      "difficulty": "<15 min fix",
-      "source": "SWE-bench/SWE-bench_Verified"
-    },
-    {
-      "instance_id": "matplotlib__matplotlib-26113",
-      "repo": "matplotlib/matplotlib",
-      "created_at": "2023-06-12T18:56:33Z",
       "difficulty": "<15 min fix",
       "source": "SWE-bench/SWE-bench_Verified"
     },
@@ -59,30 +31,9 @@
       "source": "SWE-bench/SWE-bench_Verified"
     },
     {
-      "instance_id": "psf__requests-1921",
-      "repo": "psf/requests",
-      "created_at": "2014-02-14T22:15:56Z",
-      "difficulty": "<15 min fix",
-      "source": "SWE-bench/SWE-bench_Verified"
-    },
-    {
-      "instance_id": "pydata__xarray-4094",
-      "repo": "pydata/xarray",
-      "created_at": "2020-05-26T00:36:02Z",
-      "difficulty": "<15 min fix",
-      "source": "SWE-bench/SWE-bench_Verified"
-    },
-    {
       "instance_id": "pydata__xarray-6461",
       "repo": "pydata/xarray",
       "created_at": "2022-04-09T03:02:40Z",
-      "difficulty": "<15 min fix",
-      "source": "SWE-bench/SWE-bench_Verified"
-    },
-    {
-      "instance_id": "pylint-dev__pylint-6903",
-      "repo": "pylint-dev/pylint",
-      "created_at": "2022-06-09T19:43:36Z",
       "difficulty": "<15 min fix",
       "source": "SWE-bench/SWE-bench_Verified"
     },
@@ -94,44 +45,9 @@
       "source": "SWE-bench/SWE-bench_Verified"
     },
     {
-      "instance_id": "pytest-dev__pytest-10081",
-      "repo": "pytest-dev/pytest",
-      "created_at": "2022-06-26T13:53:24Z",
-      "difficulty": "<15 min fix",
-      "source": "SWE-bench/SWE-bench_Verified"
-    },
-    {
       "instance_id": "pytest-dev__pytest-6202",
       "repo": "pytest-dev/pytest",
       "created_at": "2019-11-16T07:45:21Z",
-      "difficulty": "<15 min fix",
-      "source": "SWE-bench/SWE-bench_Verified"
-    },
-    {
-      "instance_id": "scikit-learn__scikit-learn-13328",
-      "repo": "scikit-learn/scikit-learn",
-      "created_at": "2019-02-28T12:47:52Z",
-      "difficulty": "<15 min fix",
-      "source": "SWE-bench/SWE-bench_Verified"
-    },
-    {
-      "instance_id": "scikit-learn__scikit-learn-13439",
-      "repo": "scikit-learn/scikit-learn",
-      "created_at": "2019-03-12T20:32:50Z",
-      "difficulty": "<15 min fix",
-      "source": "SWE-bench/SWE-bench_Verified"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-7910",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2020-07-04T01:08:20Z",
-      "difficulty": "<15 min fix",
-      "source": "SWE-bench/SWE-bench_Verified"
-    },
-    {
-      "instance_id": "sympy__sympy-19954",
-      "repo": "sympy/sympy",
-      "created_at": "2020-08-12T06:07:32Z",
       "difficulty": "<15 min fix",
       "source": "SWE-bench/SWE-bench_Verified"
     },

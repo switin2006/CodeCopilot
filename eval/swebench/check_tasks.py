@@ -122,7 +122,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("lists", nargs="+", help="task list files in eval/swebench/")
     parser.add_argument("--only", nargs="*", default=[], help="check only these instance ids")
-    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--timeout", type=int, default=1800, help="seconds per task")
     parser.add_argument("--native", action="store_true", help="run the grader directly instead of in a container")
     args = parser.parse_args()

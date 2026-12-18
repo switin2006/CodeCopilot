@@ -4,8 +4,8 @@ Real GitHub issues from SWE-bench Verified, graded by the official SWE-bench gra
 
 | File | What | Used for |
 |---|---|---|
-| `training.json` | 20 Verified tasks labelled "<15 min fix", not in Verified Mini, spread across 11 projects | The self-improvement loop runs, reflects on and selects with these |
-| `heldout_mini.json` | SWE-bench Verified Mini (Django and Sphinx only) | Final score, comparable with the HAL leaderboard. Never used to choose changes. |
+| `training.json` | 8 Verified tasks labelled "<15 min fix", not in Verified Mini, one per project | The self-improvement loop runs, reflects on and selects with these |
+| `heldout_mini.json` | 10 tasks from SWE-bench Verified Mini: 5 Django, 5 Sphinx | Final score, comparable with the HAL leaderboard. Never used to choose changes. |
 | `excluded.json` | Tasks the grader can't judge reliably, with the reason | Left out of both sets |
 | `checks/*.json` | Result of `check_tasks.py` for each task | Proof each task works |
 
@@ -22,7 +22,7 @@ python eval/swebench/check_tasks.py training.json heldout_mini.json
 python eval/swebench/check_tasks.py training.json --only pallets__flask-5014
 ```
 
-Grader logs go to `eval/swebench/.grader/`, which is not committed. The first run downloads one Docker image per task.
+Grader logs go to `eval/swebench/.grader/`, which is not committed. Each task needs its own Docker image of about 4 GB, downloaded on first use, which is why the sets are small. Use `--workers 1` or `2` to keep the laptop cooler, and remove images you no longer need with `docker image rm`.
 
 ## Adding an exclusion
 

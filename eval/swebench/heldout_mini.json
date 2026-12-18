@@ -1,42 +1,7 @@
 {
   "dataset": "SWE-bench/SWE-bench_Verified",
-  "description": "SWE-bench Verified Mini, graded against SWE-bench Verified: 50 of 50 tasks (the rest are in excluded.json)",
+  "description": "10 of the 50 SWE-bench Verified Mini tasks, graded against SWE-bench Verified, seed 20261218",
   "tasks": [
-    {
-      "instance_id": "django__django-11790",
-      "repo": "django/django",
-      "created_at": "2019-09-17T14:33:44Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-11815",
-      "repo": "django/django",
-      "created_at": "2019-09-24T21:45:36Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-11848",
-      "repo": "django/django",
-      "created_at": "2019-09-28T04:28:22Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-11880",
-      "repo": "django/django",
-      "created_at": "2019-10-07T19:10:59Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-11885",
-      "repo": "django/django",
-      "created_at": "2019-10-08T15:22:07Z",
-      "difficulty": "1-4 hours",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
     {
       "instance_id": "django__django-11951",
       "repo": "django/django",
@@ -45,72 +10,9 @@
       "source": "MariusHobbhahn/swe-bench-verified-mini"
     },
     {
-      "instance_id": "django__django-11964",
-      "repo": "django/django",
-      "created_at": "2019-10-23T14:16:45Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-11999",
-      "repo": "django/django",
-      "created_at": "2019-10-31T10:39:18Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-12039",
-      "repo": "django/django",
-      "created_at": "2019-11-06T21:14:34Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-12050",
-      "repo": "django/django",
-      "created_at": "2019-11-10T08:53:45Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
       "instance_id": "django__django-12143",
       "repo": "django/django",
       "created_at": "2019-11-25T14:38:30Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-12155",
-      "repo": "django/django",
-      "created_at": "2019-11-28T16:24:23Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-12193",
-      "repo": "django/django",
-      "created_at": "2019-12-08T01:38:25Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-12209",
-      "repo": "django/django",
-      "created_at": "2019-12-12T04:11:05Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-12262",
-      "repo": "django/django",
-      "created_at": "2019-12-30T13:13:59Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-12273",
-      "repo": "django/django",
-      "created_at": "2020-01-03T18:47:56Z",
       "difficulty": "15 min - 1 hour",
       "source": "MariusHobbhahn/swe-bench-verified-mini"
     },
@@ -122,20 +24,6 @@
       "source": "MariusHobbhahn/swe-bench-verified-mini"
     },
     {
-      "instance_id": "django__django-12304",
-      "repo": "django/django",
-      "created_at": "2020-01-09T15:43:51Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-12308",
-      "repo": "django/django",
-      "created_at": "2020-01-12T04:21:15Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
       "instance_id": "django__django-12325",
       "repo": "django/django",
       "created_at": "2020-01-15T14:02:25Z",
@@ -143,86 +31,9 @@
       "source": "MariusHobbhahn/swe-bench-verified-mini"
     },
     {
-      "instance_id": "django__django-12406",
-      "repo": "django/django",
-      "created_at": "2020-02-02T16:34:05Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-12708",
-      "repo": "django/django",
-      "created_at": "2020-04-12T22:20:59Z",
-      "difficulty": "1-4 hours",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
       "instance_id": "django__django-12713",
       "repo": "django/django",
       "created_at": "2020-04-13T23:57:12Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-12774",
-      "repo": "django/django",
-      "created_at": "2020-04-22T11:02:30Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "django__django-9296",
-      "repo": "django/django",
-      "created_at": "2017-10-27T11:10:04Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-10323",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2022-04-02T14:42:24Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-10435",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2022-05-08T09:37:06Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-10466",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2022-05-22T16:46:53Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-10673",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2022-07-16T19:29:29Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-11510",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2023-07-24T22:46:12Z",
-      "difficulty": "1-4 hours",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-7590",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2020-05-01T18:29:11Z",
-      "difficulty": ">4 hours",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-7748",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2020-05-30T06:41:07Z",
       "difficulty": "15 min - 1 hour",
       "source": "MariusHobbhahn/swe-bench-verified-mini"
     },
@@ -241,93 +52,9 @@
       "source": "MariusHobbhahn/swe-bench-verified-mini"
     },
     {
-      "instance_id": "sphinx-doc__sphinx-8035",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2020-08-01T16:28:05Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-8056",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2020-08-05T17:18:58Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-8265",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2020-10-03T03:06:00Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-8269",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2020-10-03T11:08:37Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-8475",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2020-11-22T16:54:19Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-8548",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2020-12-17T13:46:32Z",
-      "difficulty": "1-4 hours",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-8551",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2020-12-19T09:34:31Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-8638",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2021-01-01T13:54:38Z",
-      "difficulty": "15 min - 1 hour",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
       "instance_id": "sphinx-doc__sphinx-8721",
       "repo": "sphinx-doc/sphinx",
       "created_at": "2021-01-21T15:36:24Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-9229",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2021-05-15T07:21:49Z",
-      "difficulty": "1-4 hours",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-9230",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2021-05-15T11:33:05Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-9281",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2021-05-29T17:16:30Z",
-      "difficulty": "<15 min fix",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-9320",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2021-06-11T13:29:04Z",
       "difficulty": "<15 min fix",
       "source": "MariusHobbhahn/swe-bench-verified-mini"
     },
@@ -343,13 +70,6 @@
       "repo": "sphinx-doc/sphinx",
       "created_at": "2021-07-17T06:31:58Z",
       "difficulty": "1-4 hours",
-      "source": "MariusHobbhahn/swe-bench-verified-mini"
-    },
-    {
-      "instance_id": "sphinx-doc__sphinx-9698",
-      "repo": "sphinx-doc/sphinx",
-      "created_at": "2021-10-03T04:04:04Z",
-      "difficulty": "<15 min fix",
       "source": "MariusHobbhahn/swe-bench-verified-mini"
     }
   ]
