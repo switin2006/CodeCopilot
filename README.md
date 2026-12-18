@@ -31,7 +31,7 @@ The next step is making it **improve itself**: a reflective loop where Ouro read
 
 ## Quick start
 
-**You need:** Python 3.10+ and an [OpenRouter](https://openrouter.ai/keys) API key. One key gives access to hundreds of models, and every response reports its cost. Cerebras and any other OpenAI-compatible provider also work.
+**You need:** Python 3.10+ and an [OpenRouter](https://openrouter.ai/keys) API key. One key gives access to hundreds of models, and every response reports its cost.
 
 **1. Install**
 
@@ -51,7 +51,7 @@ OPENROUTER_API_KEY="sk-or-..."
 # OPENROUTER_MODEL="deepseek/deepseek-v4.1-flash"   # the default; any OpenRouter model with tool support
 ```
 
-`.env.example` lists every other setting, including how to use Cerebras or another provider.
+`.env.example` lists every other setting, including how to use a custom OpenAI-compatible endpoint such as a local model server.
 
 **3. Run it**
 
@@ -220,10 +220,8 @@ Settings live in `utils/config.py`. Set these in `.env` to override them:
 | `OPENROUTER_API_KEY` | — | API key for OpenRouter (the default provider) |
 | `OPENROUTER_MODEL` | `deepseek/deepseek-v4.1-flash` | Model on OpenRouter; ids contain a `/` |
 | `OURO_PROVIDER_ORDER` | — | OpenRouter hosts to use, in order, with no fallback, e.g. `deepinfra,together` |
-| `OURO_PROVIDER` | chosen from the keys set | Force `openrouter` or `cerebras` |
-| `CEREBRAS_API_KEY` | — | API key for Cerebras |
-| `OPENAI_BASE_URL` / `OPENAI_API_KEY` | — | Any other OpenAI-compatible endpoint and its key |
-| `MODEL_ID` | `gpt-oss-120b` on Cerebras | Model for non-OpenRouter providers |
+| `OPENAI_BASE_URL` / `OPENAI_API_KEY` | — | A custom OpenAI-compatible endpoint, used only when no OpenRouter key is set |
+| `MODEL_ID` | — | Model for the custom endpoint |
 | `ROUTER_MODEL` | same as the main model | Persona classifier model |
 | `OURO_CONTEXT_LIMIT` | `64000` | The model's context window, in tokens |
 | `OURO_MAX_OUTPUT_TOKENS` | `8192` | Longest reply per model call |

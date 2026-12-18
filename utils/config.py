@@ -33,63 +33,31 @@ def _env_list(name: str) -> frozenset:
 
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-CEREBRAS_BASE_URL = "https://api.cerebras.ai/v1"
 DEFAULT_OPENROUTER_MODEL = "deepseek/deepseek-v4.1-flash"
-DEFAULT_CEREBRAS_MODEL = "gpt-oss-120b"
 
 
 def resolve_backend(env=None):
     """
     Work out (base_url, api_key, model_id) from environment variables.
 
-    Provider, in order of precedence:
-      1. OURO_PROVIDER=openrouter | cerebras
-      2. OPENAI_BASE_URL, for any other OpenAI-compatible endpoint
-      3. whichever key is set: OPENROUTER_API_KEY first, then CEREBRAS_API_KEY
-      4. OpenRouter
-
-    Model: OPENROUTER_MODEL (OpenRouter only), then MODEL_ID, then a default.
-    OpenRouter model ids always contain a '/', so a MODEL_ID left over from
-    another provider (e.g. 'gpt-oss-120b') is not sent to OpenRouter.
+    - If OPENROUTER_API_KEY is set, Ouro uses OpenRouter. The model is
+      OPENROUTER_MODEL, else MODEL_ID if it is an OpenRouter id (they contain
+      a '/'), else the default. A leftover OPENAI_BASE_URL is ignored.
+    - Otherwise, if OPENAI_BASE_URL is set, Ouro uses that OpenAI-compatible
+      endpoint (e.g. a local model server) with OPENAI_API_KEY and MODEL_ID.
+    - Otherwise it expects OpenRouter, and asks for OPENROUTER_API_KEY.
     """
     env = os.environ if env is None else env
 
     def get(name):
         return (env.get(name) or "").strip()
 
-    provider = get("OURO_PROVIDER").lower()
-    if provider == "openrouter":
-        base = OPENROUTER_BASE_URL
-    elif provider == "cerebras":
-        base = CEREBRAS_BASE_URL
-    elif get("OPENAI_BASE_URL"):
-        base = get("OPENAI_BASE_URL")
-    elif get("OPENROUTER_API_KEY"):
-        base = OPENROUTER_BASE_URL
-    elif get("CEREBRAS_API_KEY"):
-        base = CEREBRAS_BASE_URL
-    else:
-        base = OPENROUTER_BASE_URL
+    if get("OPENROUTER_API_KEY") or not get("OPENAI_BASE_URL"):
+        model_id = get("MODEL_ID")
+        model = get("OPENROUTER_MODEL") or (model_id if "/" in model_id else "") or DEFAULT_OPENROUTER_MODEL
+        return OPENROUTER_BASE_URL, get("OPENROUTER_API_KEY"), model
 
-    # Provider-specific keys first, so a stray OPENAI_API_KEY isn't sent to the wrong provider.
-    if "openrouter.ai" in base:
-        key = get("OPENROUTER_API_KEY") or get("OPENAI_API_KEY")
-    elif "cerebras" in base:
-        key = get("CEREBRAS_API_KEY") or get("OPENAI_API_KEY")
-    elif "groq" in base:
-        key = get("GROQ_API_KEY") or get("OPENAI_API_KEY")
-    elif "huggingface" in base:
-        key = get("HF_TOKEN") or get("OPENAI_API_KEY")
-    else:
-        key = get("OPENAI_API_KEY")
-
-    if "openrouter.ai" in base:
-        model = get("OPENROUTER_MODEL") or (get("MODEL_ID") if "/" in get("MODEL_ID") else "") or DEFAULT_OPENROUTER_MODEL
-    elif "cerebras" in base:
-        model = get("MODEL_ID") or DEFAULT_CEREBRAS_MODEL
-    else:
-        model = get("MODEL_ID") or DEFAULT_OPENROUTER_MODEL
-    return base, key, model
+    return get("OPENAI_BASE_URL"), get("OPENAI_API_KEY"), get("MODEL_ID") or DEFAULT_OPENROUTER_MODEL
 
 
 _BASE_URL, _API_KEY, _MODEL_ID = resolve_backend()
@@ -102,10 +70,8 @@ def _env_order(name: str) -> tuple:
 @dataclass(frozen=True)
 class Config:
     # ── Inference Backend ──────────────────────────────────────────
-    # OpenRouter by default (one key, hundreds of models, cost reported on
-    # every response). Cerebras and any other OpenAI-compatible endpoint
-    # still work; see resolve_backend() above.
-    HF_TOKEN: str          = os.getenv("HF_TOKEN", "")
+    # OpenRouter: one key, hundreds of models, cost reported on every response.
+    # A custom OpenAI-compatible endpoint also works; see resolve_backend() above.
     OPENAI_BASE_URL: str   = _BASE_URL
     OPENAI_API_KEY: str    = _API_KEY
     MODEL_ID: str          = _MODEL_ID

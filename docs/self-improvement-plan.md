@@ -151,9 +151,9 @@ Ouro/
 
 **Model access**
 
-- [ ] Add OpenRouter as a provider: `OPENROUTER_API_KEY` and `OURO_MODEL` in `.env` (added by the user), with Cerebras and other OpenAI-compatible APIs still supported.
-- [ ] Pin one OpenRouter host per model and turn off fallbacks, so every run uses the same model build.
-- [ ] Read the cost, tokens and timing from each response.
+- [x] Use OpenRouter as the provider: `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` in `.env` (added by the user).
+- [x] Pin OpenRouter hosts with no fallback (`OURO_PROVIDER_ORDER`), so every run uses the same model build.
+- [x] Read the cost, tokens and timing from each response.
 
 **Runner**
 

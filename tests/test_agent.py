@@ -229,29 +229,16 @@ def test_question_uses_the_registered_handler(monkeypatch):
 
 # ── Provider selection ─────────────────────────────────────────────
 
-from utils.config import (  # noqa: E402
-    CEREBRAS_BASE_URL, DEFAULT_OPENROUTER_MODEL, OPENROUTER_BASE_URL, resolve_backend,
-)
+from utils.config import DEFAULT_OPENROUTER_MODEL, OPENROUTER_BASE_URL, resolve_backend  # noqa: E402
 
 
 def test_openrouter_is_the_default():
     assert resolve_backend({"OPENROUTER_API_KEY": "or"}) == (OPENROUTER_BASE_URL, "or", DEFAULT_OPENROUTER_MODEL)
-    assert resolve_backend({})[0] == OPENROUTER_BASE_URL
+    assert resolve_backend({}) == (OPENROUTER_BASE_URL, "", DEFAULT_OPENROUTER_MODEL)
 
 
-def test_openrouter_wins_over_cerebras_when_both_keys_are_set():
-    base, key, _ = resolve_backend({"OPENROUTER_API_KEY": "or", "CEREBRAS_API_KEY": "cb"})
-    assert (base, key) == (OPENROUTER_BASE_URL, "or")
-
-
-def test_cerebras_still_works():
-    base, key, model = resolve_backend({"CEREBRAS_API_KEY": "cb", "MODEL_ID": "qwen-3.8-27b"})
-    assert (base, key, model) == (CEREBRAS_BASE_URL, "cb", "qwen-3.8-27b")
-
-
-def test_ouro_provider_overrides_an_old_base_url():
-    env = {"OURO_PROVIDER": "openrouter", "OPENAI_BASE_URL": CEREBRAS_BASE_URL,
-           "OPENROUTER_API_KEY": "or", "CEREBRAS_API_KEY": "cb"}
+def test_openrouter_key_wins_over_an_old_base_url():
+    env = {"OPENROUTER_API_KEY": "or", "OPENAI_BASE_URL": "https://old.example/v1", "OPENAI_API_KEY": "x"}
     assert resolve_backend(env)[:2] == (OPENROUTER_BASE_URL, "or")
 
 
@@ -264,7 +251,7 @@ def test_leftover_model_id_is_not_sent_to_openrouter():
     assert resolve_backend(env)[2] == "qwen/qwen3.8-27b"
 
 
-def test_custom_endpoint_uses_openai_key():
+def test_custom_endpoint_without_openrouter_key():
     env = {"OPENAI_BASE_URL": "http://localhost:11434/v1", "OPENAI_API_KEY": "x", "MODEL_ID": "llama3"}
     assert resolve_backend(env) == ("http://localhost:11434/v1", "x", "llama3")
 
