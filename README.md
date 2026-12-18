@@ -183,8 +183,8 @@ The full plan is in **[docs/self-improvement-plan.md](docs/self-improvement-plan
 | Phase | What | Status |
 |---|---|:---:|
 | 0 | Fix bugs that would distort scores; add tests | ✅ Done |
-| 1 | Task set: 16 small coding tasks with hidden tests | ⏳ Next |
-| 2 | Headless runner in Docker, baseline score | ⬜ |
+| 1 | Task set: 16 small coding tasks with hidden tests | ✅ Done |
+| 2 | Headless runner in Docker, baseline score | ⏳ Next |
 | 3 | Prompts stored as editable variants | ⬜ |
 | 4 | Reflective loop (GEPA-style): learn from failed runs, keep what helps | ⬜ |
 | 5 | Evolve tool code too (optional) | ⬜ |
@@ -242,6 +242,7 @@ ouro/
 │   ├── schema_helper.py# @tool decorator and JSON schemas
 │   └── secure_fs.py    # Path sandbox and blocklist
 ├── tests/              # pytest suite
+├── eval/               # 16 benchmark tasks for self-improvement (agent never sees it)
 └── docs/
     └── self-improvement-plan.md
 ```
@@ -256,6 +257,12 @@ python -m pytest -q
 ```
 
 The tests use a fake model, so they need no API key or network.
+
+To check the benchmark tasks in `eval/` (each must fail on its starting code and pass with its reference solution):
+
+```bash
+python eval/verify_tasks.py
+```
 
 ---
 

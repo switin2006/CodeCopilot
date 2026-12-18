@@ -78,10 +78,12 @@ Ouro/
 
 ## Phase 1: Task set (2–3 days)
 
-- [ ] Write **16 small Python tasks**, a mix of bug fixes and small features, each with pytest tests.
-- [ ] Split them into **10 training and 6 held-out tasks**, with similar difficulty in each.
-- [ ] Write a reference solution for every task.
-- [ ] Aim for tasks the baseline solves about half the time. Tasks it always passes or always fails teach the loop nothing.
+- [x] Write **16 small Python tasks**, a mix of bug fixes and small features, each with pytest tests.
+- [x] Split them into **10 training and 6 held-out tasks**, with similar difficulty in each.
+- [x] Write a reference solution for every task.
+- [ ] Aim for tasks the baseline solves about half the time. Tasks it always passes or always fails teach the loop nothing. *(Checked in Phase 2, once the baseline can be measured.)*
+
+The tasks, splits and `verify_tasks.py` are in `eval/`; see `eval/README.md`.
 
 **Done when:** every task fails on its starting code and passes with the reference solution.
 
