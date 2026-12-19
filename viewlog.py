@@ -165,6 +165,8 @@ def show_event(e, full):
         console.print(Text(f"Reached the step limit ({e.get('max_turns')})", style="bold red"))
     elif kind == "error":
         console.print(Panel(Text(clean(e.get("message", ""))), title="Error", border_style="red"))
+    elif kind == "nudge":
+        console.print(Text(f"  Reply was {e.get('reason')}; asked the model to continue", style="yellow"))
     elif kind == "persona":
         console.print(Text(f"persona changed to {e.get('persona')}", style="dim"))
     elif kind == "request_done":

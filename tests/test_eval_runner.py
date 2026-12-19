@@ -1,6 +1,7 @@
 """Tests for the evaluation runner's rules. They need no Docker and no API key."""
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -121,3 +122,29 @@ def test_proxy_treats_an_empty_reply_as_a_failure(monkeypatch):
     monkeypatch.setattr(proxy, "forward", lambda body: next(replies))
     monkeypatch.setattr(proxy.time, "sleep", lambda s: None)
     assert proxy.call_model({}) == (200, {"choices": [{}]})
+
+
+@pytest.mark.parametrize("nvidia, openrouter, model, per_minute", [
+    (True, False, "nvidia/nemotron-3.5-lightning-30b-a3b", 40),
+    (False, True, "z-ai/glm-5.3:free", 20),
+])
+def test_free_apis_are_paced_under_their_limit(nvidia, openrouter, model, per_minute):
+    config = SimpleNamespace(IS_NVIDIA=nvidia, IS_OPENROUTER=openrouter, MODEL_ID=model)
+    assert 60 / run_suite.request_spacing(config) < per_minute
+
+
+def test_paid_models_are_not_paced():
+    config = SimpleNamespace(IS_NVIDIA=False, IS_OPENROUTER=True, MODEL_ID="deepseek/deepseek-v4.1-flash")
+    assert run_suite.request_spacing(config) == 0
+
+
+def test_a_run_notices_when_ouros_code_changed(tmp_path):
+    staged = tmp_path / "agent"
+    assert not docker_env.agent_changed(staged)         # a new run
+    docker_env.stage_agent(staged)
+    assert not docker_env.agent_changed(staged)
+    prompts = staged / "utils" / "prompts.py"
+    prompts.write_bytes(prompts.read_bytes().replace(b"\r\n", b"\n"))
+    assert not docker_env.agent_changed(staged)         # line endings don't matter
+    prompts.write_text("changed", encoding="utf-8")
+    assert docker_env.agent_changed(staged)

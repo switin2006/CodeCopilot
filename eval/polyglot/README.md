@@ -1,6 +1,6 @@
 # Polyglot tasks
 
-The 34 Python exercises of the [Aider Polyglot benchmark](https://github.com/Aider-AI/polyglot-benchmark): the hardest problems from Exercism's Python track. They are what the self-improvement loop practises on. About 1 MB; attempts run in one small shared container (see `eval/README.md`).
+The 34 Python exercises of the [Aider Polyglot benchmark](https://github.com/Aider-AI/polyglot-benchmark): the hardest problems from Exercism's Python track. They are what the self-improvement loop works with. About 1 MB; attempts run in one small shared container (see `eval/README.md`).
 
 The exercises are MIT-licensed (Exercism) and are downloaded from a pinned commit instead of being stored here.
 
@@ -22,8 +22,8 @@ Each task is converted into the same layout as the smoke tasks (see `eval/taskli
 - `tests/`: the exercise's tests, hidden from the agent and copied in only for grading
 - `solution/`: Exercism's reference solution, used only to check the task itself
 
-Unlike Aider's own benchmark, the agent never sees the tests and gets one attempt, so scores aren't directly comparable with the Aider leaderboard.
+As in Aider's own benchmark, a failed first try gets one more after seeing the failed tests. Scores are still only roughly comparable with Aider's leaderboard, which covers six languages rather than Python alone.
 
 ## Splits
 
-`splits.json` holds a fixed, seeded split: 14 **training** tasks that the loop runs, reflects on and selects with, and 20 **held-out** tasks used only for the final before/after score.
+`splits.json` holds a fixed, seeded split: 14 **development** tasks that the loop runs, reflects on and selects with, and 20 **held-out** tasks used only for the final before/after score.

@@ -13,8 +13,8 @@ first use, because it doesn't work correctly on Windows. Pass --native to
 run it directly instead, e.g. on Linux.
 
 Usage (Docker running; any Python 3.10+):
-    python eval/swebench/check_tasks.py training.json heldout_mini.json
-    python eval/swebench/check_tasks.py training.json --only psf__requests-1724
+    python eval/swebench/check_tasks.py heldout_mini.json
+    python eval/swebench/check_tasks.py heldout_mini.json --only django__django-11951
 
 Results go to eval/swebench/checks/<list name>.json; grader logs go to
 eval/swebench/.grader/ (not committed).

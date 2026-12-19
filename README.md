@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/ouro.svg" alt="Ouro icon: a golden snake forming a loop around a terminal prompt" width="140">
+
 ```
    ___    _   _   ____     ___
   / _ \  | | | | |  _ \   / _ \
@@ -31,7 +33,9 @@ The next step is making it **improve itself**: a reflective loop where Ouro read
 
 ## Quick start
 
-**You need:** Python 3.10+ and an [OpenRouter](https://openrouter.ai/keys) API key. One key gives access to hundreds of models, and every response reports its cost.
+**You need:** Python 3.10+ and an API key from one of these:
+- [NVIDIA](https://build.nvidia.com): free, about 40 requests a minute, a smaller choice of models.
+- [OpenRouter](https://openrouter.ai/keys): hundreds of models, mostly paid, and every response reports its cost.
 
 **1. Install**
 
@@ -47,7 +51,11 @@ pip install -r requirements.txt
 **2. Add your API key.** Copy `.env.example` to `.env` in the install folder and set your key:
 
 ```dotenv
-OPENROUTER_API_KEY="sk-or-..."
+NVIDIA_API_KEY="nvapi-..."
+# NVIDIA_MODEL="nvidia/nemotron-3.5-lightning-30b-a3b"   # the default
+
+# or, with NVIDIA_API_KEY left out:
+# OPENROUTER_API_KEY="sk-or-..."
 # OPENROUTER_MODEL="deepseek/deepseek-v4.1-flash"   # the default; any OpenRouter model with tool support
 ```
 
@@ -187,8 +195,8 @@ The full plan is in **[docs/self-improvement-plan.md](docs/self-improvement-plan
 | Phase | What | Status |
 |---|---|:---:|
 | 0 | Fix bugs that would distort scores; add tests | ✅ Done |
-| 1 | Task sets: 34 Aider Polyglot Python tasks (14 training, 20 held-out) and 8 SWE-bench Django tasks for the real-world score | ⏳ In progress |
-| 2 | Runner and grader in Docker, OpenRouter, baseline score and cost | ⏳ Runner works, baseline next |
+| 1 | Task sets: 34 Aider Polyglot Python tasks (14 development, 20 held-out) and 8 SWE-bench Django tasks for the real-world score | ⏳ In progress |
+| 2 | Runner and grader in Docker, model access, baseline score and cost | ⏳ Runner works, baseline next |
 | 3 | Prompts stored as editable variants | ⬜ |
 | 4 | Reflective loop (GEPA-style): learn from failed runs, keep what helps | ⬜ |
 | 5 | Evolve tool code too (optional) | ⬜ |
@@ -217,10 +225,12 @@ Settings live in `utils/config.py`. Set these in `.env` to override them:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `OPENROUTER_API_KEY` | — | API key for OpenRouter (the default provider) |
+| `NVIDIA_API_KEY` | — | API key for NVIDIA's free API; used whenever it is set |
+| `NVIDIA_MODEL` | `nvidia/nemotron-3.5-lightning-30b-a3b` | Model on NVIDIA |
+| `OPENROUTER_API_KEY` | — | API key for OpenRouter; used when no NVIDIA key is set |
 | `OPENROUTER_MODEL` | `deepseek/deepseek-v4.1-flash` | Model on OpenRouter; ids contain a `/` |
 | `OURO_PROVIDER_ORDER` | — | OpenRouter hosts to use, in order, with no fallback, e.g. `deepinfra,together` |
-| `OPENAI_BASE_URL` / `OPENAI_API_KEY` | — | A custom OpenAI-compatible endpoint, used only when no OpenRouter key is set |
+| `OPENAI_BASE_URL` / `OPENAI_API_KEY` | — | A custom OpenAI-compatible endpoint, used only when no NVIDIA or OpenRouter key is set |
 | `MODEL_ID` | — | Model for the custom endpoint |
 | `ROUTER_MODEL` | same as the main model | Persona classifier model |
 | `OURO_CONTEXT_LIMIT` | `64000` | The model's context window, in tokens |

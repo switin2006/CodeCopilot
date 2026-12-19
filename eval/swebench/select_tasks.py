@@ -8,7 +8,7 @@ version share most of it: about 2.2 GB of base system and 1.9 GB of Python
 environment, then about 0.15 GB per task. Keeping to one project version
 keeps the whole set to about 8 GB of disk (measured).
 
-Training happens on the Polyglot tasks (eval/polyglot), not on SWE-bench;
+The loop only uses the Polyglot development tasks, never SWE-bench;
 these tasks only measure the agent before and after.
 
 Tasks listed in excluded.json are left out, with the reason recorded there.

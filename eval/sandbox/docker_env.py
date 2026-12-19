@@ -74,14 +74,27 @@ def stage_agent(dest):
     shutil.copy(HERE / "agent_entry.py", dest / "agent_entry.py")
 
 
+def agent_changed(staged):
+    """Whether Ouro's code differs from the copy an earlier part of a run used."""
+    def contents(root):
+        files = {}
+        for name in AGENT_SOURCE:
+            top = root / name
+            for f in ([top] if top.is_file() else top.rglob("*.py")):
+                files[f.relative_to(root).as_posix()] = f.read_bytes().replace(b"\r\n", b"\n")
+        return files
+
+    return staged.exists() and contents(staged) != contents(ROOT)
+
+
 class Proxy:
     """The model proxy container and the internal network, removed on exit."""
 
-    def __init__(self, upstream="", api_key="", model="fake", cost_cap=0.0, providers=(), fake_dir=None):
+    def __init__(self, upstream="", api_key="", model="fake", cost_cap=0.0, providers=(), spacing=0.0, fake_dir=None):
         self.name = f"ouro-eval-proxy-{uuid.uuid4().hex[:8]}"
         self.network = f"ouro-eval-net-{uuid.uuid4().hex[:8]}"
         self.env = {"UPSTREAM": upstream, "MODEL_API_KEY": api_key, "MODEL": model,
-                    "COST_CAP": str(cost_cap), "PROVIDER_ORDER": ",".join(providers)}
+                    "COST_CAP": str(cost_cap), "PROVIDER_ORDER": ",".join(providers), "SPACING": str(spacing)}
         self.mounts = ["-v", f"{(HERE / 'proxy.py').as_posix()}:/proxy.py:ro"]
         if fake_dir:
             self.env["FAKE_DIR"] = "/fake"

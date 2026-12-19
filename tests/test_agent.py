@@ -229,7 +229,9 @@ def test_question_uses_the_registered_handler(monkeypatch):
 
 # ── Provider selection ─────────────────────────────────────────────
 
-from utils.config import DEFAULT_OPENROUTER_MODEL, OPENROUTER_BASE_URL, resolve_backend  # noqa: E402
+from utils.config import (  # noqa: E402
+    DEFAULT_NVIDIA_MODEL, DEFAULT_OPENROUTER_MODEL, NVIDIA_BASE_URL, OPENROUTER_BASE_URL, resolve_backend,
+)
 
 
 def test_openrouter_is_the_default():
@@ -249,6 +251,16 @@ def test_leftover_model_id_is_not_sent_to_openrouter():
     assert resolve_backend(env)[2] == "z-ai/glm-5.3"
     env["OPENROUTER_MODEL"] = "qwen/qwen3.8-27b"
     assert resolve_backend(env)[2] == "qwen/qwen3.8-27b"
+
+
+def test_nvidia_key_wins_and_ignores_other_providers_settings():
+    env = {"NVIDIA_API_KEY": "nv", "OPENROUTER_API_KEY": "or", "OPENROUTER_MODEL": "z-ai/glm-5.3:free",
+           "MODEL_ID": "old", "OPENAI_BASE_URL": "https://old.example/v1"}
+    assert resolve_backend(env) == (NVIDIA_BASE_URL, "nv", DEFAULT_NVIDIA_MODEL)
+    env["NVIDIA_MODEL"] = "qwen/qwen4-35b-a3b"
+    assert resolve_backend(env)[2] == "qwen/qwen4-35b-a3b"
+    env["NVIDIA_API_KEY"] = " "
+    assert resolve_backend(env)[:2] == (OPENROUTER_BASE_URL, "or")
 
 
 def test_custom_endpoint_without_openrouter_key():
@@ -289,3 +301,33 @@ def test_missing_key_message_mentions_openrouter(monkeypatch):
     monkeypatch.setattr(Config, "OPENAI_API_KEY", "")
     with pytest.raises(ValueError, match="OPENROUTER_API_KEY"):
         llm.make_client()
+
+
+# ── Replies that neither call a tool nor answer ────────────────────
+
+def test_cut_off_reply_is_not_taken_as_the_answer(monkeypatch):
+    cut = NS(choices=[NS(message=NS(content="", tool_calls=None), finish_reason="length")], usage=None)
+    agent, calls = make_agent(monkeypatch, [cut, response(NS(content="done", tool_calls=None))])
+    events = list(agent.chat("task"))
+    assert [e.content for e in events if e.type == "answer"] == ["done"]
+    assert "length limit" in calls[1]["messages"][-1]["content"]
+    assert calls[1]["messages"][-2]["content"] == "task"       # the request itself stays in place
+    assert len(agent.memory.messages) == 3                     # the reminder isn't stored
+
+
+def test_empty_replies_end_after_a_few_reminders(monkeypatch):
+    agent, calls = make_agent(monkeypatch, [response(NS(content="", tool_calls=None))])
+    events = list(agent.chat("task"))
+    assert len(calls) == agents.core.MAX_NUDGES + 1
+    assert events[-2].type == "answer"
+
+
+def test_broken_tool_arguments_do_not_run_the_tool(monkeypatch):
+    broken = NS(content=None, tool_calls=[NS(id="c1", function=NS(name="write_file", arguments='{"content": "abc'))])
+    agent, _ = make_agent(monkeypatch, [response(broken), response(NS(content="done", tool_calls=None))])
+    ran = []
+    monkeypatch.setattr(agents.core, "execute_tool_call", lambda n, a: ran.append(n))
+    list(agent.chat("task"))
+    assert ran == []
+    assert "not valid JSON" in agent.memory.messages[-2]["content"]
+    assert json.loads(agent.memory.messages[2]["tool_calls"][0]["function"]["arguments"]) == {}

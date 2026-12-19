@@ -1,26 +1,31 @@
 """
 Run Ouro on a set of tasks, grade every attempt and report the score.
 
-    python eval/run_suite.py polyglot-training --repeat 3 --budget 2
+    python eval/run_suite.py polyglot-dev --repeat 3 --budget 2
     python eval/run_suite.py swebench --budget 2
     python eval/run_suite.py smoke --fake oracle       # no API key, no cost
 
-Sets: smoke, polyglot-training, polyglot-heldout, swebench.
+Sets: smoke, polyglot-dev, polyglot-heldout, swebench.
 
 Results go to results/<run id>/: results.csv, summary.json and one folder per
 attempt with the run log, patch and test output. Running the same --run-id
 again continues where it stopped.
 
-Free models (ids ending in ':free') have a daily request limit. An attempt only
-starts when enough requests are left to finish it; the rest wait for the next
-day. Use a low --max-turns with them, such as 20.
+NVIDIA's free API has no cost, so only the step and time limits apply there.
+OpenRouter's free models (ids ending in ':free') have a daily request limit: an
+attempt only starts when enough requests are left to finish it, and the rest
+wait for the next day. Use a low --max-turns with those, such as 20.
+
+Polyglot and smoke tasks get two tries; see run_task.py.
 
 --fake tests the pipeline without a model: 'oracle' submits the reference
-solution (every task must be solved), 'idle' does nothing (none may be).
+solution (every task must be solved), 'idle' does nothing (none may be), and
+'second' submits the solution only after seeing the failed tests.
 """
 import argparse
 import csv
 import json
+import shutil
 import statistics
 import subprocess
 import sys
@@ -41,10 +46,10 @@ from run_task import SWE_PROMPT, grade_local, run_agent  # noqa: E402
 from sandbox import docker_env  # noqa: E402
 
 RESULTS = ROOT / "results"
-SETS = ("smoke", "polyglot-training", "polyglot-heldout", "swebench")
+SETS = ("smoke", "polyglot-dev", "polyglot-heldout", "swebench")
 # Attempts that say nothing about the agent. Not counted, and retried on the next run.
 NOT_COUNTED = ("model_error", "crashed", "grader_error")
-FIELDS = ("task", "attempt", "outcome", "solved", "cost", "prompt_tokens", "completion_tokens",
+FIELDS = ("task", "attempt", "outcome", "solved", "solved_first", "cost", "prompt_tokens", "completion_tokens",
           "model_calls", "tool_calls", "seconds", "patch_lines", "hosts", "error")
 
 
@@ -61,10 +66,27 @@ def load_set(name, model):
         if not tasklib.task_ids(root):
             raise SystemExit("Polyglot tasks are missing; run: python eval/polyglot/fetch_tasks.py")
         splits = json.loads((EVAL / "polyglot" / "splits.json").read_text(encoding="utf-8"))
-        ids = splits["training" if name == "polyglot-training" else "heldout"]
+        ids = splits["development" if name == "polyglot-dev" else "heldout"]
     return [{"id": i, "kind": "local", "model": model, "repo": root / i / "repo", "tests": root / i / "tests",
              "solution": root / i / "solution",
              "prompt": (root / i / "task.md").read_text(encoding="utf-8")} for i in ids]
+
+
+def keep_awake(on):
+    """Stop Windows from going to sleep by itself during a run; sleep would cut attempts short."""
+    if sys.platform == "win32":
+        import ctypes
+        continuous, system_required = 0x80000000, 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(continuous | (system_required if on else 0))
+
+
+def request_spacing(config):
+    """Seconds to leave between requests, just under what the free APIs allow per minute."""
+    if config.IS_NVIDIA:
+        return 1.6      # 40 a minute
+    if config.IS_OPENROUTER and config.MODEL_ID.endswith(":free"):
+        return 3.2      # 20 a minute
+    return 0.0
 
 
 def free_requests_left(api_key):
@@ -83,6 +105,8 @@ def fake_replies(task, mode):
     done = {"role": "assistant", "content": "Done."}
     if mode == "idle":
         return [done]
+    if mode == "second":
+        return [done, *fake_replies(task, "oracle")]
     calls = []
     if task["kind"] == "swebench":
         gold = EVAL / "swebench/.grader/logs/run_evaluation/heldout_mini-gold/gold" / task["id"] / "patch.diff"
@@ -165,6 +189,7 @@ def summarize(rows, total_tasks):
         "counted": len(counted),
         "solved": len(solved),
         "solve_rate": round(100 * len(solved) / n, 1) if counted else None,
+        "first_try_rate": round(100 * sum(r.get("solved_first", False) for r in counted) / n, 1) if counted else None,
         "rate_per_repeat": [round(r, 1) for r in rates],
         "spread": round(statistics.stdev(rates), 1) if len(rates) > 1 else None,
         "outcomes": dict(sorted(outcomes.items())),
@@ -182,7 +207,8 @@ def print_summary(s):
     if s["solve_rate"] is None:
         print("No attempts counted.")
     else:
-        print(f"Solved {s['solved']} of {s['counted']} attempts: {s['solve_rate']}%")
+        print(f"Solved {s['solved']} of {s['counted']} attempts: {s['solve_rate']}%"
+              f"  (without seeing failed tests: {s['first_try_rate']}%)")
     if s["spread"] is not None:
         print(f"Per repeat: {s['rate_per_repeat']}  (spread ±{s['spread']} points)")
     print("Outcomes: " + ", ".join(f"{k} {v}" for k, v in s["outcomes"].items()))
@@ -243,15 +269,18 @@ def main():
     parser.add_argument("--cost-cap", type=float, default=0.10, help="dollars per attempt")
     parser.add_argument("--budget", type=float, default=1.0, help="dollars for the whole run; 0 for no limit")
     parser.add_argument("--time-limit", type=int, default=900, help="seconds per attempt")
-    parser.add_argument("--max-turns", type=int, default=60, help="model calls per attempt")
-    parser.add_argument("--fake", choices=("oracle", "idle"))
+    parser.add_argument("--max-turns", type=int, help="model calls per try (default 40, or 60 for swebench)")
+    parser.add_argument("--fake", choices=("oracle", "idle", "second"))
     args = parser.parse_args()
+    tries = 1 if args.set == "swebench" else 2
+    args.max_turns = args.max_turns or (60 if args.set == "swebench" else 40)
 
     from utils.config import Config
     if not args.fake and not Config.OPENAI_API_KEY:
-        raise SystemExit("No API key. Set OPENROUTER_API_KEY in .env, or use --fake oracle to test the pipeline.")
-    if not args.fake and not Config.IS_OPENROUTER:
-        raise SystemExit("The runner needs OpenRouter: the cost limits rely on the cost it reports.")
+        raise SystemExit("No API key. Set NVIDIA_API_KEY or OPENROUTER_API_KEY in .env, or use --fake oracle to test the pipeline.")
+    if not args.fake and not (Config.IS_OPENROUTER or Config.IS_NVIDIA):
+        raise SystemExit("The runner needs NVIDIA (free) or OpenRouter (reports its cost); "
+                         "with another provider the cost limits wouldn't work.")
     model = "fake" if args.fake else Config.MODEL_ID
 
     if model.endswith(":free") and args.workers > 1:
@@ -268,14 +297,16 @@ def main():
     run_dir = RESULTS / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     commit = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, capture_output=True, text=True)
-    config = {"set": args.set, "model": model, "commit": commit.stdout.strip(), "repeat": args.repeat,
-              "cost_cap": args.cost_cap, "time_limit": args.time_limit, "max_turns": args.max_turns,
+    config = {"set": args.set, "model": model, "endpoint": "" if args.fake else Config.OPENAI_BASE_URL, "commit": commit.stdout.strip(), "repeat": args.repeat,
+              "cost_cap": args.cost_cap, "time_limit": args.time_limit, "max_turns": args.max_turns, "tries": tries,
               "context_limit": Config.MODEL_CONTEXT_LIMIT, "temperature": Config.TEMPERATURE,
               "provider_order": list(Config.PROVIDER_ORDER), "tasks": [t["id"] for t in tasks]}
     config_file = run_dir / "config.json"
     if config_file.exists():
         old = json.loads(config_file.read_text(encoding="utf-8"))
-        changed = [k for k in config if k != "repeat" and old.get(k) != config[k]]
+        changed = [k for k in config if k not in ("repeat", "commit") and old.get(k) != config[k]]
+        if docker_env.agent_changed(run_dir / "agent"):
+            changed.append("Ouro's code")
         if changed:
             raise SystemExit(f"run '{run_id}' used different settings ({', '.join(changed)}); pick a new --run-id")
     config_file.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
@@ -305,11 +336,12 @@ def main():
             return
         if model.endswith(":free"):
             left = free_requests_left(Config.OPENAI_API_KEY)
-            if left is not None and left <= args.max_turns:
-                suite.stop = (f"{left} free requests are left today and an attempt may need "
-                              f"{args.max_turns + 1}; the limit resets daily")
+            needed = tries * (args.max_turns + 1)
+            if left is not None and left < needed:
+                suite.stop = f"{left} free requests are left today and an attempt may need {needed}; the limit resets daily"
                 return
         out = run_dir / task["id"] / str(n)
+        shutil.rmtree(out, ignore_errors=True)      # files of an earlier, interrupted attempt
         start = time.time()
         try:
             result = run_agent(task, f"{task['id']}.{n}", out, agent_src, proxy, args.time_limit, args.max_turns)
@@ -318,6 +350,7 @@ def main():
         seconds = round(time.time() - start, 1)
         usage = proxy.usage(f"{task['id']}.{n}")
         row = {"task": task["id"], "attempt": n, "outcome": "", "solved": False,
+               "solved_first": result.get("solved_first", False),
                "cost": round(usage.get("cost", 0.0), 6), "prompt_tokens": usage.get("prompt_tokens", 0),
                "completion_tokens": usage.get("completion_tokens", 0), "model_calls": usage.get("calls", 0),
                "tool_calls": result["stats"].get("tool_calls", 0), "seconds": seconds,
@@ -338,12 +371,14 @@ def main():
         row["outcome"] = classify(result["status"], capped, result["patch_lines"] > 0, graded)
         row["solved"] = row["outcome"] == "solved"
         suite.add(row)
-        print(f"  {'SOLVED' if row['solved'] else 'failed'}  {task['id']} #{n}  {row['outcome']}"
+        tried = " (first try)" if row["solved_first"] else ""
+        print(f"  {'SOLVED' if row['solved'] else 'failed'}  {task['id']} #{n}  {row['outcome']}{tried}"
               f"  ${row['cost']:.4f}  {row['model_calls']} calls  {seconds:.0f}s", flush=True)
 
     if todo:
         with docker_env.Proxy(Config.OPENAI_BASE_URL, Config.OPENAI_API_KEY, model, args.cost_cap,
-                              Config.PROVIDER_ORDER, fake_dir) as proxy:
+                              Config.PROVIDER_ORDER if Config.IS_OPENROUTER else (),
+                              0.0 if args.fake else request_spacing(Config), fake_dir) as proxy:
             with ThreadPoolExecutor(max_workers=args.workers) as pool:
                 for f in [pool.submit(attempt_one, t, n, proxy) for t, n in todo]:
                     f.result()
@@ -365,4 +400,9 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    keep_awake(True)
+    try:
+        code = main()
+    finally:
+        keep_awake(False)
+    sys.exit(code)

@@ -4,12 +4,22 @@ Run Ouro on one task in an isolated container, and grade Polyglot and smoke task
 Both kinds of task work the same way: the agent starts in a git repository,
 and whatever it changed is collected as a patch. The patch is then graded in
 a fresh container, so nothing else the agent did can affect the result.
+
+Polyglot and smoke tasks get two tries, as in Aider's own benchmark: if the
+first one fails, the agent sees the failed tests once and can fix its code.
+Many exercises expect details their instructions don't mention, such as the
+type of the result, so a single blind try would partly measure guessing.
+SWE-bench tasks get one try, as its rules require.
 """
 import json
+import os
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import tasklib
+from tool_registry import shorten
 from sandbox.docker_env import DISABLED_TOOLS, IMAGE, RUNTIME, RUNTIME_PYTHON, Container, text
 
 GIT = ("git", "-c", "safe.directory=*", "-c", "user.name=eval", "-c", "user.email=eval@localhost",
@@ -24,6 +34,13 @@ SWE_PROMPT = (
     "Fix the GitHub issue below in this repository. Change the library's source code, not its tests. "
     "The project's environment is already installed.\n\n<issue>\n{issue}\n</issue>\n"
 )
+RETRY_PROMPT = (
+    "The tests for this task were run on your code and did not pass. Their output is below.\n\n"
+    "<test_output>\n{output}\n</test_output>\n\n"
+    "The tests are correct. Fix the code to pass them, without special-casing the tests. "
+    "Keep the names of existing functions and classes. For reference, this was the task:\n\n{task}"
+)
+TEST_OUTPUT_CHARS = 8000
 TESTBED_PATH = ("/opt/miniconda3/envs/testbed/bin:/opt/miniconda3/bin:"
                 "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
 
@@ -45,6 +62,7 @@ def run_agent(task, attempt, out_dir, agent_src, proxy, time_limit, max_turns):
         "OURO_MAX_TURNS": str(max_turns),
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONUTF8": "1",
+        "OURO_TRIES": "1" if swe else "2",
     }
     if swe:
         env["PATH"] = TESTBED_PATH
@@ -59,28 +77,70 @@ def run_agent(task, attempt, out_dir, agent_src, proxy, time_limit, max_turns):
             box.exec(*GIT, "commit", "-q", "-m", "start", workdir=workdir, check=True)
         base = text(box.exec(*GIT, "rev-parse", "HEAD", workdir=workdir, check=True)).strip()
 
+        def save_patch():
+            box.exec(*GIT, "add", "-A", workdir=workdir, check=True)
+            skip = IGNORED if swe else IGNORED + TEST_CONFIG
+            patch = box.exec(*GIT, "diff", "--cached", "--binary", base, "--", ".",
+                             *(f":(exclude,glob){p}" for p in skip), workdir=workdir, check=True).stdout
+            (out_dir / "patch.diff").write_bytes(patch)
+            return patch.decode("utf-8", "replace")
+
         timed_out = False
-        try:
-            proc = box.exec("timeout", "-k", "10", str(time_limit), RUNTIME_PYTHON, "/ouro/agent_entry.py",
-                            workdir=workdir, timeout=time_limit + 60)
-            timed_out = proc.returncode in (124, 137)
-            (out_dir / "agent_output.txt").write_bytes(proc.stdout + proc.stderr)
-        except subprocess.TimeoutExpired:
-            timed_out = True
 
-        box.exec(*GIT, "add", "-A", workdir=workdir, check=True)
-        skip = IGNORED if swe else IGNORED + TEST_CONFIG
-        patch = box.exec(*GIT, "diff", "--cached", "--binary", base, "--", ".",
-                         *(f":(exclude,glob){p}" for p in skip), workdir=workdir, check=True).stdout
-    (out_dir / "patch.diff").write_bytes(patch)
+        def agent_process():
+            nonlocal timed_out
+            try:
+                proc = box.exec("timeout", "-k", "10", str(time_limit), RUNTIME_PYTHON, "/ouro/agent_entry.py",
+                                workdir=workdir, timeout=time_limit + 60)
+                timed_out = proc.returncode in (124, 137)
+                (out_dir / "agent_output.txt").write_bytes(proc.stdout + proc.stderr)
+            except subprocess.TimeoutExpired:
+                timed_out = True
 
-    result_file = out_dir / "result.json"
-    result = (json.loads(result_file.read_text(encoding="utf-8")) if result_file.exists()
-              else {"status": "crashed", "stats": {}, "error": "no result written; see agent_output.txt"})
+        worker = threading.Thread(target=agent_process)
+        worker.start()
+        first_verdict = None
+        if not swe:
+            first_verdict = between_tries(task, out_dir, worker, save_patch)
+        worker.join()
+        patch = save_patch()
+
+    results = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(out_dir.glob("result-*.json"))]
+    result = results[-1] if results else {
+        "status": "crashed", "stats": {}, "error": "no result written; see agent_output.txt"}
+    result["stats"] = {"tool_calls": sum(r["stats"].get("tool_calls", 0) for r in results)}
     if timed_out:
         result["status"] = "timeout"
-    result["patch_lines"] = count_patch_lines(patch.decode("utf-8", "replace"))
+    result["solved_first"] = first_verdict == "solved"
+    result["patch_lines"] = count_patch_lines(patch)
     return result
+
+
+def between_tries(task, out_dir, worker, save_patch):
+    """After the first try, grade it and tell the waiting agent to stop or continue. Returns the verdict."""
+    first = out_dir / "result-1.json"
+    while not first.exists():
+        if not worker.is_alive():
+            return None
+        time.sleep(0.3)
+    if json.loads(first.read_text(encoding="utf-8"))["status"] in ("crashed", "error"):
+        return None     # the agent already stopped
+    message, verdict = "", "grader_error"
+    try:
+        save_patch()
+        _, verdict = grade_local(task, out_dir)
+        for name in ("patch.diff", "test_output.txt"):
+            file = out_dir / name
+            file.with_name(file.stem + "-1" + file.suffix).write_bytes(file.read_bytes())
+        if verdict != "solved":
+            output = (out_dir / "test_output.txt").read_text(encoding="utf-8", errors="replace")
+            message = RETRY_PROMPT.format(output=shorten(output, TEST_OUTPUT_CHARS), task=task["prompt"])
+    finally:
+        # Always answer, or the agent would wait until its time limit.
+        part = out_dir / "reply-1.part"
+        part.write_text(json.dumps({"message": message}), encoding="utf-8")
+        os.replace(part, out_dir / "reply-1.json")
+    return verdict
 
 
 def count_patch_lines(patch):

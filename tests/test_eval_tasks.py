@@ -59,14 +59,14 @@ SPLITS = json.loads((POLYGLOT.parent / "splits.json").read_text(encoding="utf-8"
 
 
 def test_polyglot_splits_are_disjoint_and_complete():
-    training, heldout = set(SPLITS["training"]), set(SPLITS["heldout"])
-    assert len(training) == 14 and len(heldout) == 20
-    assert not training & heldout
+    development, heldout = set(SPLITS["development"]), set(SPLITS["heldout"])
+    assert len(development) == 14 and len(heldout) == 20
+    assert not development & heldout
 
 
 @pytest.mark.skipif(not tasklib.task_ids(POLYGLOT), reason="run eval/polyglot/fetch_tasks.py first")
 def test_polyglot_tasks_match_splits():
-    assert set(tasklib.task_ids(POLYGLOT)) == set(SPLITS["training"]) | set(SPLITS["heldout"])
+    assert set(tasklib.task_ids(POLYGLOT)) == set(SPLITS["development"]) | set(SPLITS["heldout"])
     for task_id in tasklib.task_ids(POLYGLOT):
         for part in tasklib.REQUIRED_PARTS:
             assert (POLYGLOT / task_id / part).exists(), (task_id, part)

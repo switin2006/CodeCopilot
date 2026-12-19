@@ -1,7 +1,7 @@
 {
   "seed": 20261218,
   "description": "Aider Polyglot Python tasks: 14 for the self-improvement loop, 20 held out for the final score",
-  "training": [
+  "development": [
     "book-store",
     "bottle-song",
     "connect",

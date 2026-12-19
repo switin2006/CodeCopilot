@@ -8,7 +8,7 @@ per attempt and refuses further calls once an attempt reaches its cost cap.
     POST /t/<attempt>/v1/chat/completions   forwarded to the provider
     GET  /t/<attempt>/usage                 totals for that attempt
 
-Free models allow 20 requests a minute and count failed requests towards a
+Free APIs limit requests per minute, and some count failed requests towards a
 daily limit, so the proxy spaces requests out and does the few retries itself.
 When it gives up it answers 402, which the agent treats as final.
 
@@ -32,8 +32,8 @@ CAP = float(os.environ.get("COST_CAP", "0") or 0)
 PROVIDERS = [p for p in os.environ.get("PROVIDER_ORDER", "").split(",") if p]
 FAKE_DIR = os.environ.get("FAKE_DIR", "")
 
-# Seconds between requests (free models only) and waits before each retry.
-SPACING = 3.2 if MODEL.endswith(":free") else 0.0
+# Seconds between requests, and waits before each retry.
+SPACING = float(os.environ.get("SPACING", "0") or 0)
 RETRY_WAITS = (20, 40)
 
 usage = {}

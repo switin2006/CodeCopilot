@@ -5,11 +5,13 @@ Ouro is a terminal coding agent. This project has two goals:
 1. **Measure how capable it is**: how often it correctly fixes real GitHub issues, and how efficiently (cost, tokens, turns, time).
 2. **Make it improve itself**: a reflection-driven loop in which Ouro reads its own failed runs, proposes one targeted fix to its prompts (and later its tools), and keeps the fix only if it measurably helps.
 
-The improvement method follows **GEPA** (Genetic-Pareto reflective prompt evolution, ICLR 2026), scaled down for a solo project. The loop practises on **Aider Polyglot** (hard Python exercises), and the final real-world score uses a few **SWE-bench Verified** GitHub issues. Models are called through **OpenRouter**.
+The improvement method follows **GEPA** (Genetic-Pareto reflective prompt evolution, ICLR 2026), scaled down for a solo project. The loop optimizes Ouro's prompts on **Aider Polyglot** (hard Python exercises), and the final real-world score uses a few **SWE-bench Verified** GitHub issues. Models are called through **OpenRouter**.
+
+**This is prompt optimization, not model training.** The language model never changes; only the text of Ouro's instructions (and later its tool descriptions) does. The **development tasks** are used to find and test better instructions, and the **held-out tasks** only measure the result.
 
 **Estimated time:** about 4 weeks part-time. Each phase ends with something that works on its own.
 
-**Scale:** deliberately small, so it runs on a laptop with a small API budget: 14 Polyglot training tasks, 20 Polyglot held-out tasks and 8 SWE-bench held-out tasks. Polyglot is about 1 MB and shares one small container image; the SWE-bench tasks all come from Django 3.1 so they share most of their Docker images, about 8 GB of disk in total. The design is the same at any size.
+**Scale:** deliberately small, so it runs on a laptop with a small API budget: 14 Polyglot development tasks, 20 Polyglot held-out tasks and 8 SWE-bench held-out tasks. Polyglot is about 1 MB and shares one small container image; the SWE-bench tasks all come from Django 3.1 so they share most of their Docker images, about 8 GB of disk in total. The design is the same at any size.
 
 ---
 
@@ -63,7 +65,7 @@ AlphaEvolve shines when scoring is cheap and exact. Scoring a coding agent means
 
 | Set | Source | Size | Used for |
 |---|---|---|---|
-| **Training** | Aider Polyglot Python exercises (`eval/polyglot`) | 14 | The loop runs, reflects on and selects with these |
+| **Development** | Aider Polyglot Python exercises (`eval/polyglot`) | 14 | The loop runs, reflects on and selects with these |
 | **Held-out A: same kind** | The other Aider Polyglot Python exercises | 20 | Did the improvement carry over to unseen problems of the same kind? |
 | **Held-out B: real world** | SWE-bench Verified Mini tasks, all Django 3.1 (`eval/swebench`) | 8 | Did it carry over to real GitHub issues in a real codebase? Roughly comparable with the HAL leaderboard |
 | **Held-out C: fresh** (optional) | SWE-rebench tasks created after the release date of every model evaluated | about 10 | A score the model can't have memorised |
@@ -71,8 +73,8 @@ AlphaEvolve shines when scoring is cheap and exact. Scoring a coding agent means
 
 Notes:
 
-- **Why Polyglot for training:** the loop needs many cheap runs. Polyglot tasks need only one small shared container and their tests run in seconds, and they are hard enough that agents still fail many of them, so there are failures to learn from.
-- **Why SWE-bench only for held-out:** each SWE-bench run needs a Docker container and takes minutes, so it is used only twice: before and after. A gain that shows up on SWE-bench after training only on Polyglot is the strongest evidence that Ouro learned general habits.
+- **Why Polyglot for development:** the loop needs many cheap runs. Polyglot tasks need only one small shared container and their tests run in seconds, and they are hard enough that agents still fail many of them, so there are failures to learn from.
+- **Why SWE-bench only for held-out:** each SWE-bench run needs a Docker container and takes minutes, so it is used only twice: before and after. A gain that shows up on SWE-bench after optimizing only on Polyglot is the strongest evidence that Ouro learned general habits.
 - **Memorisation:** Polyglot and SWE-bench Verified are public, and models have likely seen solutions to some of them. OpenAI stopped reporting SWE-bench Verified in 2026 for this reason. Both still work for the before/after comparison, since the original and improved Ouro face the same tasks; state the caveat when quoting absolute scores.
 - **Held-out tasks are never used** to choose, reflect on or tune anything.
 
@@ -88,7 +90,7 @@ Notes:
 
 **Efficiency**
 
-- Cost per task and **cost per solved task**, from the cost OpenRouter reports on each response
+- Cost per task and **cost per solved task**, from the cost OpenRouter reports on each response (NVIDIA's free API costs nothing, so compare tokens and time there)
 - Input and output tokens, turns, tool calls and wall-clock time
 - Patch size compared with the developer's real fix
 
@@ -103,7 +105,7 @@ Ouro/
 │   ├── smoke/tasks/           # 16 smoke tasks: task.md, repo/, tests/, solution/
 │   ├── polyglot/
 │   │   ├── fetch_tasks.py     # downloads the 34 exercises into polyglot/tasks/
-│   │   └── splits.json        # 14 training, 20 held-out
+│   │   └── splits.json        # 14 development, 20 held-out
 │   ├── swebench/
 │   │   ├── heldout_mini.json  # 8 Verified Mini instance ids, Django 3.1
 │   │   └── check_tasks.py     # checks each task with the official grader
@@ -146,7 +148,7 @@ Ouro/
 - [x] Move them to `eval/smoke/` and mark them as smoke tests only.
 - [x] Install the official `swebench` package and check it runs on this machine. On Windows it has to run in a Linux container (`eval/swebench/grader.Dockerfile`).
 - [x] Download the **34 Aider Polyglot Python exercises**, convert them into tasks and check each one fails on its starter code and passes with its reference solution (`eval/polyglot`). All 34 pass.
-- [x] Split Polyglot into **14 training and 20 held-out** tasks with a fixed seed (`eval/polyglot/splits.json`).
+- [x] Split Polyglot into **14 development and 20 held-out** tasks with a fixed seed (`eval/polyglot/splits.json`).
 - [x] Pick **8 Verified Mini tasks from Django 3.1** as the real-world held-out set (`eval/swebench/heldout_mini.json`), so they share one Docker environment.
 - [ ] Optional: pick **about 10 SWE-rebench tasks** created after the release date of every model to be evaluated, and record that cutoff date. *(Open: the newest public tasks are from January–May 2026, older than current models, and use a different grading format.)*
 - [x] Pull the Docker images, and check the grader marks each task's **gold patch** as resolved and a do-nothing patch as not resolved (`check_tasks.py`). All 8 Django tasks pass (`eval/swebench/checks/heldout_mini.json`); their images take about 8 GB.
@@ -159,7 +161,7 @@ Ouro/
 
 **Model access**
 
-- [x] Use OpenRouter as the provider: `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` in `.env` (added by the user).
+- [x] Use NVIDIA's free API (`NVIDIA_API_KEY`) to keep the project free, with OpenRouter (`OPENROUTER_API_KEY`) as the alternative. Keys are added to `.env` by the user.
 - [x] Pin OpenRouter hosts with no fallback (`OURO_PROVIDER_ORDER`), so every run uses the same model build.
 - [x] Read the cost, tokens and timing from each response.
 
@@ -178,7 +180,7 @@ Ouro/
 **Baseline**
 
 - [x] Check the pipeline with a fake model: the reference solutions of all 34 Polyglot and 8 SWE-bench tasks are graded as solved, and an agent that does nothing scores zero.
-- [ ] Run the baseline on the **14 Polyglot training tasks, 3 times each**. This gives the run-to-run spread, which sets the acceptance margin in Phase 4, and the real cost per task, which sets the budget.
+- [ ] Run the baseline on the **14 Polyglot development tasks, 3 times each**. This gives the run-to-run spread, which sets the acceptance margin in Phase 4, and the real cost per task, which sets the budget.
 
 **Done when:** one command gives a baseline resolve rate with an error range, plus cost, tokens, turns and time per task.
 
@@ -204,15 +206,15 @@ Store every variant with:
 
 - its parent and the edit applied
 - the reflection that motivated it, in one or two sentences
-- its result, cost and turns on each training task
+- its result, cost and turns on each development task
 - whether it was kept or rejected, and why
 
-The **front** is the set of kept variants that are best on at least one training task. Keeping this set, rather than a single best, preserves fixes that help different kinds of task, without the cost of a large pool.
+The **front** is the set of kept variants that are best on at least one development task. Keeping this set, rather than a single best, preserves fixes that help different kinds of task, without the cost of a large pool.
 
 ### Each round
 
 1. **Pick a parent** from the front. Variants that lead on more tasks are picked more often.
-2. **Pick 3 training tasks**, mostly ones the parent failed.
+2. **Pick 3 development tasks**, mostly ones the parent failed.
 3. **Reflect.** Give the proposer model:
    - the parent's prompts
    - the transcripts and test results from those 3 tasks, shortened
@@ -221,7 +223,7 @@ The **front** is the set of kept variants that are best on at least one training
    It writes a short diagnosis ("the agent edited the file without reproducing the bug first") and **one** search-and-replace edit to `prompts.json` that targets it.
 4. **Validate** the edit. Discard it if it doesn't apply, the JSON is invalid, or the size limit is exceeded.
 5. **Quick check:** run the child on the same 3 tasks. Reject it unless it resolves more of them than the parent.
-6. **Full check:** run the child once on all 14 training tasks.
+6. **Full check:** run the child once on all 14 development tasks.
 7. **Keep it** if it is best on at least one task, otherwise log it as rejected. Drop any variants it now beats on every task from the front.
 
 ```mermaid
@@ -233,7 +235,7 @@ flowchart TD
     E -->|no| A
     E -->|yes| F[Quick check: same 3 tasks]
     F -->|not better| G[Log as rejected]
-    F -->|better| H[Full check: 14 training tasks]
+    F -->|better| H[Full check: 14 development tasks]
     H --> I{On the front?}
     I -->|yes| J[Add to archive]
     I -->|no| G
@@ -243,7 +245,7 @@ flowchart TD
 
 ### Picking the best variant
 
-Every few rounds, re-run the top 2–3 variants by mean training score **3 times** each. A variant counts as the new best only if its mean beats the baseline by more than the spread measured in Phase 2. Ties are broken by cost per solved task, so a cheaper variant wins.
+Every few rounds, re-run the top 2–3 variants by mean development score **3 times** each. A variant counts as the new best only if its mean beats the baseline by more than the spread measured in Phase 2. Ties are broken by cost per solved task, so a cheaper variant wins.
 
 ### Stopping rules
 
@@ -286,9 +288,9 @@ Only worth doing if prompt edits stop helping.
 - [ ] Compare the SWE-bench results roughly with the HAL Verified Mini leaderboard (accuracy and cost), noting that 8 Django tasks are a small sample.
 - [ ] Optional ablation: a few loop rounds where the proposer sees only prompts and scores, not transcripts. If reflection matters, this should do worse.
 - [ ] Charts:
-  - best training score per round
+  - best development score per round
   - resolve rate vs cost per task, one point per agent and model
-  - training vs held-out for the best variants
+  - development vs held-out for the best variants
 - [ ] Write-up: method, baseline, best result, lineage tree, one edit that helped and the failure it fixed, one that was rejected, total cost, and the memorisation caveat for Verified.
 - [ ] Fill in the resume line with the measured numbers.
 
@@ -311,7 +313,7 @@ Upper bounds in agent runs, where one run is one task attempted once. Multiply b
 | Step | Runs |
 |---|---|
 | Smoke tasks, Phase 2 | 16, cheap |
-| Baseline on training, Phase 2 | 14 Polyglot × 3 = 42, each a few seconds of tests |
+| Baseline on the development tasks, Phase 2 | 14 Polyglot × 3 = 42, each a few seconds of tests |
 | One loop round | 3 parent (often reused) + 3 quick check + 14 full check = up to 20 |
 | 10 rounds | up to about 200 Polyglot runs, usually much less, since most edits fail the quick check |
 | Re-runs of top variants | about 50 |
@@ -325,7 +327,7 @@ Upper bounds in agent runs, where one run is one task attempted once. Multiply b
 | Week | Work | Checkpoint |
 |---|---|---|
 | 1 | Phases 0–1 | Agent fixed; Polyglot tasks verified; SWE-bench images working and gold patches passing |
-| 2 | Phase 2 | OpenRouter access, runner and grader working end to end on smoke and SWE-bench tasks |
+| 2 | Phase 2 | Model access, runner and grader working end to end on smoke and SWE-bench tasks |
 | 3 | Phases 2–3 | Baseline resolve rate with an error range, and cost per task |
 | 4 | Phase 4 | First full reflective run |
 | 5–6 | Phase 6, plus 5 or 7 if there's time | Held-out results, leaderboard comparisons, charts and README |
@@ -336,13 +338,13 @@ Upper bounds in agent runs, where one run is one task attempted once. Multiply b
 
 | Risk | What to do |
 |---|---|
-| **Noise:** with 14 training tasks, one task is about 7 points, so only clear gains stand out | The front plus the 3-run re-check before calling anything "best". Report results as a small-scale experiment; add tasks if a clearer answer is needed. |
+| **Noise:** with 14 development tasks, one task is about 7 points, so only clear gains stand out | The front plus the 3-run re-check before calling anything "best". Report results as a small-scale experiment; add tasks if a clearer answer is needed. |
 | **Cost** | Measure cost per task in Phase 2, set a dollar cap, and use per-task cost caps. The quick check stops most bad edits cheaply. |
 | **Memorisation** | Use SWE-rebench tasks newer than every model for the capability score, and state the caveat for Verified. |
 | **Provider differences** | Pin one OpenRouter host per model, turn off fallbacks, and record the host in the results. |
 | **Low baseline** | If Polyglot is too hard or too easy for the chosen model, swap the model or the split. A low held-out score is still a valid capability result. |
 | **Docker disk and heat** | Each task image is about 4 GB. Keep the task sets small, run one or two tasks at a time, and delete images that are no longer needed. The grader runs in a Linux container on Windows. |
-| **Overfitting:** training rises but held-out doesn't | Say so in the write-up. That is still an honest result. |
+| **Overfitting:** the development score rises but the held-out score doesn't | Say so in the write-up. That is still an honest result. |
 | **Prompt bloat:** edits keep adding text | The size limit in Phase 3, and track prompt length per variant. |
 | **Safety** | Auto-approval happens only inside the task container. `main` keeps the `y/N` prompt. |
 

@@ -33,6 +33,15 @@ STEP_LIMIT_NOTE = (
 )
 
 
+# Sent when a reply has neither a tool call nor an answer. Not stored in memory.
+CUT_OFF_NOTE = (
+    "[Ouro] Your last reply hit the length limit before you called a tool or answered, so nothing happened. "
+    "Think briefly, then call a tool or give your final answer. Write long files in smaller steps."
+)
+EMPTY_NOTE = "[Ouro] Your last reply was empty. Call a tool to continue, or give your final answer."
+MAX_NUDGES = 3      # in a row
+
+
 @dataclass
 class Usage:
     """Totals for one request (or a whole session)."""
@@ -219,6 +228,8 @@ class AgentCore:
 
     def _run_tool(self, tc: dict):
         start = time.time()
+        if tc.get("bad_arguments"):
+            return json.dumps({"status": "failed", "error": tc["bad_arguments"]}), 0.0
         raw = execute_tool_call(tc["name"], tc["args"])
         return raw, time.time() - start
 
@@ -272,10 +283,16 @@ class AgentCore:
 
     def _run(self, user_input: str, usage: Usage) -> Generator[AgentEvent, None, None]:
         self.memory.add_message("user", user_input)
+        note = None     # a one-time reminder for the next call
+        nudges = 0
 
         for turn in range(1, self.max_turns + 1):
             try:
-                response = self._timed_call(usage, turn)
+                if note:
+                    reminder = [{"role": "user", "content": note}]
+                    response = self._timed_call(usage, turn, messages=self.memory.get_messages() + reminder)
+                else:
+                    response = self._timed_call(usage, turn)
             except Exception as e:
                 self.runlog.event("error", message=str(e))
                 yield AgentEvent(type="error", content=f"Critical LLM Failure: {e}")
@@ -285,22 +302,36 @@ class AgentCore:
 
             if not message.tool_calls:
                 answer = message.content or ""
+                cut_off = getattr(response.choices[0], "finish_reason", None) == "length"
+                if (cut_off or not answer.strip()) and nudges < MAX_NUDGES:
+                    nudges += 1
+                    note = CUT_OFF_NOTE if cut_off else EMPTY_NOTE
+                    self.runlog.event("nudge", turn=turn, reason="cut off" if cut_off else "empty")
+                    continue
                 self.memory.add_message("assistant", answer)
                 self.runlog.event("answer", content=answer)
                 yield AgentEvent(type="answer", content=answer)
                 return
 
-            self.memory.add_tool_calls(message)
+            note, nudges = None, 0
 
             tool_calls_data = []
             for tc in message.tool_calls:
+                data = {"call_id": tc.id, "name": tc.function.name, "args": {}}
                 try:
-                    args = json.loads(tc.function.arguments or "{}")
-                    if not isinstance(args, dict):
-                        args = {}
-                except json.JSONDecodeError:
-                    args = {}
-                tool_calls_data.append({"call_id": tc.id, "name": tc.function.name, "args": args})
+                    data["args"] = json.loads(tc.function.arguments or "{}")
+                    if not isinstance(data["args"], dict):
+                        raise ValueError("expected a JSON object")
+                except ValueError as e:
+                    # Don't run the tool with missing arguments; tell the model instead.
+                    data["args"] = {}
+                    data["bad_arguments"] = (
+                        f"The arguments were not valid JSON ({e}), so the tool did not run. Send the call again; "
+                        "if the arguments were long, they may have been cut off, so use smaller steps."
+                    )
+                    tc.function.arguments = "{}"    # providers reject broken JSON in the history
+                tool_calls_data.append(data)
+            self.memory.add_tool_calls(message)
 
             for tc in tool_calls_data:
                 yield AgentEvent(

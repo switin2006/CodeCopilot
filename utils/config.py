@@ -34,23 +34,30 @@ def _env_list(name: str) -> frozenset:
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_OPENROUTER_MODEL = "deepseek/deepseek-v4.1-flash"
+NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
+DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
 
 
 def resolve_backend(env=None):
     """
     Work out (base_url, api_key, model_id) from environment variables.
 
-    - If OPENROUTER_API_KEY is set, Ouro uses OpenRouter. The model is
+    - If NVIDIA_API_KEY is set, Ouro uses NVIDIA's free API with NVIDIA_MODEL,
+      else the default. Settings for other providers are ignored.
+    - Otherwise, if OPENROUTER_API_KEY is set, Ouro uses OpenRouter. The model is
       OPENROUTER_MODEL, else MODEL_ID if it is an OpenRouter id (they contain
       a '/'), else the default. A leftover OPENAI_BASE_URL is ignored.
     - Otherwise, if OPENAI_BASE_URL is set, Ouro uses that OpenAI-compatible
       endpoint (e.g. a local model server) with OPENAI_API_KEY and MODEL_ID.
-    - Otherwise it expects OpenRouter, and asks for OPENROUTER_API_KEY.
+    - Otherwise there is no key, and Ouro asks for one.
     """
     env = os.environ if env is None else env
 
     def get(name):
         return (env.get(name) or "").strip()
+
+    if get("NVIDIA_API_KEY"):
+        return NVIDIA_BASE_URL, get("NVIDIA_API_KEY"), get("NVIDIA_MODEL") or DEFAULT_NVIDIA_MODEL
 
     if get("OPENROUTER_API_KEY") or not get("OPENAI_BASE_URL"):
         model_id = get("MODEL_ID")
@@ -70,12 +77,14 @@ def _env_order(name: str) -> tuple:
 @dataclass(frozen=True)
 class Config:
     # ── Inference Backend ──────────────────────────────────────────
+    # NVIDIA: free, about 40 requests a minute.
     # OpenRouter: one key, hundreds of models, cost reported on every response.
     # A custom OpenAI-compatible endpoint also works; see resolve_backend() above.
     OPENAI_BASE_URL: str   = _BASE_URL
     OPENAI_API_KEY: str    = _API_KEY
     MODEL_ID: str          = _MODEL_ID
     IS_OPENROUTER: bool    = "openrouter.ai" in _BASE_URL
+    IS_NVIDIA: bool        = "api.nvidia.com" in _BASE_URL
     # OpenRouter only: comma-separated hosts to use, in order, e.g. "deepinfra,together".
     # When set, OpenRouter won't fall back to other hosts, so every call runs the
     # same model build. Useful for fair comparisons.
