@@ -49,3 +49,6 @@ eval/swebench/.grader/
 
 # ── Polyglot tasks (downloaded by eval/polyglot/fetch_tasks.py) ────
 eval/polyglot/tasks/
+
+# ── Evaluation results (run logs, patches, reports) ───────────────
+results/

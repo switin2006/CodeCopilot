@@ -136,7 +136,7 @@ flowchart TD
 - **Readable tool output:** tools return JSON for the terminal display, but the model gets plain text. Output longer than 12,000 characters keeps its start and end, with a note on what was cut.
 - **Memory:** your latest request is always kept, and a tool call is never separated from its result. When the window fills up, older steps are shortened first (their output becomes a one-line note), and only then dropped.
 - **Usage:** after each answer, a line shows model calls, tool calls, tokens, cost (when the provider reports it) and time.
-- **Run logs:** every session writes a JSONL file to `runs/` with each model call and tool call, so you can see exactly what happened. Set `OURO_RUN_LOG_DIR=off` to turn this off.
+- **Run logs:** every session writes a JSONL file to `runs/` with each model call and tool call, so you can see exactly what happened. Set `OURO_RUN_LOG_DIR=off` to turn this off. `python viewlog.py` lists them; `python viewlog.py latest --follow` shows messages, tool calls and outputs live.
 
 ### Workers
 
@@ -188,7 +188,7 @@ The full plan is in **[docs/self-improvement-plan.md](docs/self-improvement-plan
 |---|---|:---:|
 | 0 | Fix bugs that would distort scores; add tests | ✅ Done |
 | 1 | Task sets: 34 Aider Polyglot Python tasks (14 training, 20 held-out) and 8 SWE-bench Django tasks for the real-world score | ⏳ In progress |
-| 2 | Runner and grader in Docker, OpenRouter, baseline score and cost | ⬜ |
+| 2 | Runner and grader in Docker, OpenRouter, baseline score and cost | ⏳ Runner works, baseline next |
 | 3 | Prompts stored as editable variants | ⬜ |
 | 4 | Reflective loop (GEPA-style): learn from failed runs, keep what helps | ⬜ |
 | 5 | Evolve tool code too (optional) | ⬜ |
@@ -243,6 +243,7 @@ Parallel tool calls (4) are set in code.
 ouro/
 ├── cli.py              # Terminal UI and approval prompt
 ├── main.py             # Main agent
+├── viewlog.py          # Shows run logs: messages, tool calls, outputs
 ├── tool_registry.py    # Loads tools, runs them, checks approval
 ├── ouro.bat            # Windows launcher
 ├── agents/
@@ -259,7 +260,7 @@ ouro/
 │   ├── schema_helper.py# @tool decorator and JSON schemas
 │   └── secure_fs.py    # Path sandbox and blocklist
 ├── tests/              # pytest suite
-├── eval/               # Smoke, Polyglot and SWE-bench tasks (agent never sees them)
+├── eval/               # Benchmark tasks, isolated runner and grading (see eval/README.md)
 └── docs/
     └── self-improvement-plan.md
 ```

@@ -1,6 +1,6 @@
 # Polyglot tasks
 
-The 34 Python exercises of the [Aider Polyglot benchmark](https://github.com/Aider-AI/polyglot-benchmark): the hardest problems from Exercism's Python track. They are what the self-improvement loop practises on. No Docker needed; about 1 MB.
+The 34 Python exercises of the [Aider Polyglot benchmark](https://github.com/Aider-AI/polyglot-benchmark): the hardest problems from Exercism's Python track. They are what the self-improvement loop practises on. About 1 MB; attempts run in one small shared container (see `eval/README.md`).
 
 The exercises are MIT-licensed (Exercism) and are downloaded from a pinned commit instead of being stored here.
 

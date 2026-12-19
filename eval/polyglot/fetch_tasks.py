@@ -4,7 +4,7 @@ one into an Ouro task folder (see eval/tasklib.py) in eval/polyglot/tasks/.
 
 The exercises come from Exercism's Python track (MIT license), as selected by
 Aider's Polyglot benchmark. They are downloaded from a pinned commit rather
-than stored in this repository. About 1 MB; no Docker needed.
+than stored in this repository. About 1 MB.
 
 Usage:
     python eval/polyglot/fetch_tasks.py            # download and convert

@@ -67,6 +67,7 @@ def main():
                 "created_at": r["created_at"],
                 "difficulty": r["difficulty"],
                 "image": r["image"],
+                "problem_statement": r["problem_statement"],
             }
             for r in chosen
         ],

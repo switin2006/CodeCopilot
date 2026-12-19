@@ -5,11 +5,11 @@ Ouro is a terminal coding agent. This project has two goals:
 1. **Measure how capable it is**: how often it correctly fixes real GitHub issues, and how efficiently (cost, tokens, turns, time).
 2. **Make it improve itself**: a reflection-driven loop in which Ouro reads its own failed runs, proposes one targeted fix to its prompts (and later its tools), and keeps the fix only if it measurably helps.
 
-The improvement method follows **GEPA** (Genetic-Pareto reflective prompt evolution, ICLR 2026), scaled down for a solo project. The loop practises on **Aider Polyglot** (hard Python exercises, no Docker), and the final real-world score uses a few **SWE-bench Verified** GitHub issues. Models are called through **OpenRouter**.
+The improvement method follows **GEPA** (Genetic-Pareto reflective prompt evolution, ICLR 2026), scaled down for a solo project. The loop practises on **Aider Polyglot** (hard Python exercises), and the final real-world score uses a few **SWE-bench Verified** GitHub issues. Models are called through **OpenRouter**.
 
 **Estimated time:** about 4 weeks part-time. Each phase ends with something that works on its own.
 
-**Scale:** deliberately small, so it runs on a laptop with a small API budget: 14 Polyglot training tasks, 20 Polyglot held-out tasks and 8 SWE-bench held-out tasks. Polyglot needs about 1 MB and no Docker; the SWE-bench tasks all come from Django 3.1 so they share most of their Docker images, about 8 GB of disk in total. The design is the same at any size.
+**Scale:** deliberately small, so it runs on a laptop with a small API budget: 14 Polyglot training tasks, 20 Polyglot held-out tasks and 8 SWE-bench held-out tasks. Polyglot is about 1 MB and shares one small container image; the SWE-bench tasks all come from Django 3.1 so they share most of their Docker images, about 8 GB of disk in total. The design is the same at any size.
 
 ---
 
@@ -71,7 +71,7 @@ AlphaEvolve shines when scoring is cheap and exact. Scoring a coding agent means
 
 Notes:
 
-- **Why Polyglot for training:** the loop needs many cheap runs. Polyglot tasks run in seconds in a temp folder with no Docker, and they are hard enough that agents still fail many of them, so there are failures to learn from.
+- **Why Polyglot for training:** the loop needs many cheap runs. Polyglot tasks need only one small shared container and their tests run in seconds, and they are hard enough that agents still fail many of them, so there are failures to learn from.
 - **Why SWE-bench only for held-out:** each SWE-bench run needs a Docker container and takes minutes, so it is used only twice: before and after. A gain that shows up on SWE-bench after training only on Polyglot is the strongest evidence that Ouro learned general habits.
 - **Memorisation:** Polyglot and SWE-bench Verified are public, and models have likely seen solutions to some of them. OpenAI stopped reporting SWE-bench Verified in 2026 for this reason. Both still work for the before/after comparison, since the original and improved Ouro face the same tasks; state the caveat when quoting absolute scores.
 - **Held-out tasks are never used** to choose, reflect on or tune anything.
@@ -107,8 +107,8 @@ Ouro/
 │   ├── swebench/
 │   │   ├── heldout_mini.json  # 8 Verified Mini instance ids, Django 3.1
 │   │   └── check_tasks.py     # checks each task with the official grader
-│   ├── run_task.py            # runs Ouro on one task (temp folder, or container for SWE-bench)
-│   ├── grade.py               # grades a patch with the official harness
+│   ├── sandbox/               # isolated containers and the model proxy
+│   ├── run_task.py            # runs Ouro on one task in a container and grades Polyglot patches
 │   └── run_suite.py           # runs a set of tasks, writes results
 ├── evolve/
 │   ├── archive.py             # variants, per-task scores, Pareto front (SQLite)
@@ -165,19 +165,19 @@ Ouro/
 
 **Runner**
 
-- [ ] `run_task.py` runs Ouro on one task. Polyglot: copy the starter file to a temp folder, give Ouro the instructions, then run the hidden tests. SWE-bench: start the task's container, put Ouro in it with its own Python (the repo's Python may be old), and give it only the issue text; the repository is at `/testbed`.
-- [ ] Tools are auto-approved only when `OURO_SANDBOX=1`, which is set only by the runner (temp folder or container).
-- [ ] Make the turn limit configurable (real repositories need more than 20 turns), and add a per-task cost cap and time limit.
-- [ ] After the run, take `git diff` in `/testbed` as the patch, and save the transcript and all metrics.
+- [x] `run_task.py` runs Ouro on one task in a container with no internet. Polyglot and smoke tasks share one small Python image; SWE-bench tasks use their own image, where Ouro brings its own Python. It gets only the instructions or the issue text.
+- [x] Tools are auto-approved only inside that container. Its only way out is a proxy to the model, which holds the API key and enforces the cost limit.
+- [x] Configurable step limit, plus a cost cap and time limit per attempt and a budget per run.
+- [x] After the run, take `git diff` as the patch, and save the transcript and all metrics.
 
 **Grader**
 
-- [ ] `grade.py` runs the official SWE-bench evaluation on the patch and records resolved, `FAIL_TO_PASS` and `PASS_TO_PASS` results, and the failure reason.
-- [ ] `run_suite.py` runs a set of tasks, retries on rate limits, and writes `results/<run_id>.csv`.
+- [x] Grade each patch in a fresh container: hidden tests for Polyglot, the official SWE-bench grader for SWE-bench. Record the outcome and the reason.
+- [x] `run_suite.py` runs a set of tasks, retries on rate limits, continues an interrupted run, and writes `results/<run_id>/`.
 
 **Baseline**
 
-- [ ] Run the smoke tasks to shake out bugs cheaply.
+- [x] Check the pipeline with a fake model: the reference solutions of all 34 Polyglot and 8 SWE-bench tasks are graded as solved, and an agent that does nothing scores zero.
 - [ ] Run the baseline on the **14 Polyglot training tasks, 3 times each**. This gives the run-to-run spread, which sets the acceptance margin in Phase 4, and the real cost per task, which sets the budget.
 
 **Done when:** one command gives a baseline resolve rate with an error range, plus cost, tokens, turns and time per task.
@@ -315,7 +315,7 @@ Upper bounds in agent runs, where one run is one task attempted once. Multiply b
 | One loop round | 3 parent (often reused) + 3 quick check + 14 full check = up to 20 |
 | 10 rounds | up to about 200 Polyglot runs, usually much less, since most edits fail the quick check |
 | Re-runs of top variants | about 50 |
-| Held-out, Phase 6 | (20 Polyglot + 8 SWE-bench) × 3 agents = 84; only 24 of them need Docker |
+| Held-out, Phase 6 | (20 Polyglot + 8 SWE-bench) × 3 agents = 84 |
 | Optional extra models | about 10 each |
 
 ---

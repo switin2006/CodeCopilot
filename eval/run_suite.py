@@ -1,0 +1,368 @@
+"""
+Run Ouro on a set of tasks, grade every attempt and report the score.
+
+    python eval/run_suite.py polyglot-training --repeat 3 --budget 2
+    python eval/run_suite.py swebench --budget 2
+    python eval/run_suite.py smoke --fake oracle       # no API key, no cost
+
+Sets: smoke, polyglot-training, polyglot-heldout, swebench.
+
+Results go to results/<run id>/: results.csv, summary.json and one folder per
+attempt with the run log, patch and test output. Running the same --run-id
+again continues where it stopped.
+
+Free models (ids ending in ':free') have a daily request limit. An attempt only
+starts when enough requests are left to finish it; the rest wait for the next
+day. Use a low --max-turns with them, such as 20.
+
+--fake tests the pipeline without a model: 'oracle' submits the reference
+solution (every task must be solved), 'idle' does nothing (none may be).
+"""
+import argparse
+import csv
+import json
+import statistics
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+EVAL = Path(__file__).resolve().parent
+ROOT = EVAL.parent
+for p in (str(ROOT), str(EVAL), str(EVAL / "swebench")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import tasklib  # noqa: E402
+from run_task import SWE_PROMPT, grade_local, run_agent  # noqa: E402
+from sandbox import docker_env  # noqa: E402
+
+RESULTS = ROOT / "results"
+SETS = ("smoke", "polyglot-training", "polyglot-heldout", "swebench")
+# Attempts that say nothing about the agent. Not counted, and retried on the next run.
+NOT_COUNTED = ("model_error", "crashed", "grader_error")
+FIELDS = ("task", "attempt", "outcome", "solved", "cost", "prompt_tokens", "completion_tokens",
+          "model_calls", "tool_calls", "seconds", "patch_lines", "hosts", "error")
+
+
+def load_set(name, model):
+    """The tasks of a set, each as a dict the runner understands."""
+    if name == "swebench":
+        data = json.loads((EVAL / "swebench" / "heldout_mini.json").read_text(encoding="utf-8"))
+        return [{"id": t["instance_id"], "kind": "swebench", "model": model, "image": t["image"],
+                 "prompt": SWE_PROMPT.format(issue=t["problem_statement"])} for t in data["tasks"]]
+    if name == "smoke":
+        root, ids = tasklib.SMOKE_TASKS, tasklib.task_ids(tasklib.SMOKE_TASKS)
+    else:
+        root = tasklib.POLYGLOT_TASKS
+        if not tasklib.task_ids(root):
+            raise SystemExit("Polyglot tasks are missing; run: python eval/polyglot/fetch_tasks.py")
+        splits = json.loads((EVAL / "polyglot" / "splits.json").read_text(encoding="utf-8"))
+        ids = splits["training" if name == "polyglot-training" else "heldout"]
+    return [{"id": i, "kind": "local", "model": model, "repo": root / i / "repo", "tests": root / i / "tests",
+             "solution": root / i / "solution",
+             "prompt": (root / i / "task.md").read_text(encoding="utf-8")} for i in ids]
+
+
+def free_requests_left(api_key):
+    """How many free-model requests OpenRouter still allows today, or None if it doesn't say."""
+    req = urllib.request.Request("https://openrouter.ai/api/v1/key", headers={"Authorization": f"Bearer {api_key}"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.load(resp)["data"]
+        return (data.get("free_model_daily_requests") or {}).get("remaining")
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def fake_replies(task, mode):
+    """Canned model replies for --fake."""
+    done = {"role": "assistant", "content": "Done."}
+    if mode == "idle":
+        return [done]
+    calls = []
+    if task["kind"] == "swebench":
+        gold = EVAL / "swebench/.grader/logs/run_evaluation/heldout_mini-gold/gold" / task["id"] / "patch.diff"
+        if not gold.exists():
+            raise SystemExit("run eval/swebench/check_tasks.py heldout_mini.json first; the oracle uses its patches")
+        command = "git apply - <<'OURO_EOF'\n" + gold.read_text(encoding="utf-8").rstrip("\n") + "\nOURO_EOF"
+        calls.append(("bash_tool", {"command": command}))
+    else:
+        for f in sorted(task["solution"].rglob("*.py")):
+            calls.append(("write_file", {"file_path": f.relative_to(task["solution"]).as_posix(),
+                                         "content": f.read_text(encoding="utf-8")}))
+    return [{"role": "assistant", "content": None, "tool_calls": [
+        {"id": f"c{n}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+        for n, (name, args) in enumerate(calls)]}, done]
+
+
+def classify(status, capped, has_patch, graded):
+    """One word for how an attempt ended. `graded` is the grader's verdict."""
+    if graded == "solved":
+        return "solved"
+    if status == "crashed" or graded == "grader_error":
+        return status if status == "crashed" else graded
+    if capped:
+        return "cost_cap"
+    if status == "error":
+        return "model_error"
+    if status in ("timeout", "step_limit"):
+        return status
+    return graded if has_patch else "no_patch"
+
+
+def grade_swebench(rows, run_dir, run_id, workers):
+    """Grade patches with the official grader. Returns {task: verdict}."""
+    import check_tasks
+
+    check_tasks.ensure_image()
+    check_tasks.WORK.mkdir(exist_ok=True)
+    verdicts = {}
+    for attempt in sorted({r["attempt"] for r in rows}):
+        group = [r for r in rows if r["attempt"] == attempt]
+        grade_id = f"{run_id}-{attempt}-{int(time.time())}"
+        predictions = check_tasks.WORK / f"{grade_id}.jsonl"
+        ids = []
+        with open(predictions, "w", encoding="utf-8", newline="\n") as f:
+            for r in group:
+                patch = (run_dir / r["task"] / str(attempt) / "patch.diff").read_bytes().decode("utf-8", "replace")
+                if not patch.strip():
+                    verdicts[(r["task"], attempt)] = "no_patch"
+                    continue
+                ids.append(r["task"])
+                f.write(json.dumps({"instance_id": r["task"], "model_name_or_path": "ouro",
+                                    "model_patch": patch}) + "\n")
+        if not ids:
+            continue
+        report = check_tasks.run_grader("SWE-bench/SWE-bench_Verified", ids, str(predictions), grade_id, workers, 1800)
+        for i in ids:
+            verdicts[(i, attempt)] = ("solved" if i in report.get("resolved_ids", [])
+                                      else "tests_failed" if i in report.get("unresolved_ids", [])
+                                      else "grader_error")
+    return verdicts
+
+
+def summarize(rows, total_tasks):
+    """Score, spread and efficiency over the attempts that count."""
+    counted = [r for r in rows if r["outcome"] not in NOT_COUNTED]
+    solved = [r for r in counted if r["solved"]]
+    cost = sum(r["cost"] for r in rows)
+    # The spread between repeats, from repeats where every task counted.
+    rates = []
+    for attempt in sorted({r["attempt"] for r in counted}):
+        group = [r for r in counted if r["attempt"] == attempt]
+        if len(group) == total_tasks:
+            rates.append(100 * sum(r["solved"] for r in group) / len(group))
+    outcomes = {}
+    for r in rows:
+        outcomes[r["outcome"]] = outcomes.get(r["outcome"], 0) + 1
+    n = len(counted) or 1
+    return {
+        "attempts": len(rows),
+        "counted": len(counted),
+        "solved": len(solved),
+        "solve_rate": round(100 * len(solved) / n, 1) if counted else None,
+        "rate_per_repeat": [round(r, 1) for r in rates],
+        "spread": round(statistics.stdev(rates), 1) if len(rates) > 1 else None,
+        "outcomes": dict(sorted(outcomes.items())),
+        "total_cost": round(cost, 4),
+        "cost_per_attempt": round(cost / len(rows), 5) if rows else None,
+        "cost_per_solved": round(cost / len(solved), 5) if solved else None,
+        "mean_tokens": round(sum(r["prompt_tokens"] + r["completion_tokens"] for r in counted) / n),
+        "mean_model_calls": round(sum(r["model_calls"] for r in counted) / n, 1),
+        "mean_seconds": round(sum(r["seconds"] for r in counted) / n, 1),
+    }
+
+
+def print_summary(s):
+    print("\n" + "=" * 60)
+    if s["solve_rate"] is None:
+        print("No attempts counted.")
+    else:
+        print(f"Solved {s['solved']} of {s['counted']} attempts: {s['solve_rate']}%")
+    if s["spread"] is not None:
+        print(f"Per repeat: {s['rate_per_repeat']}  (spread ±{s['spread']} points)")
+    print("Outcomes: " + ", ".join(f"{k} {v}" for k, v in s["outcomes"].items()))
+    per_solved = f"${s['cost_per_solved']:.4f}" if s["cost_per_solved"] is not None else "n/a"
+    print(f"Cost: ${s['total_cost']:.4f} total, {per_solved} per solved task")
+    print(f"Per attempt: {s['mean_tokens']} tokens, {s['mean_model_calls']} model calls, {s['mean_seconds']}s")
+
+
+class Suite:
+    def __init__(self, run_dir, budget):
+        self.run_dir, self.budget = run_dir, budget
+        self.file = run_dir / "results.jsonl"
+        self.rows = []
+        if self.file.exists():
+            for line in self.file.read_text(encoding="utf-8").splitlines():
+                self.rows.append(json.loads(line))
+            # Keep the latest row per attempt; retry the ones that didn't count.
+            latest = {(r["task"], r["attempt"]): r for r in self.rows}
+            self.rows = [r for r in latest.values() if r["outcome"] not in NOT_COUNTED]
+        self.lock = threading.Lock()
+        self.errors_in_a_row = 0
+        self.stop = ""
+
+    def done(self, task, attempt):
+        return any(r["task"] == task and r["attempt"] == attempt for r in self.rows)
+
+    def add(self, row):
+        with self.lock:
+            self.rows.append(row)
+            with open(self.file, "a", encoding="utf-8") as f:
+                f.write(json.dumps(row) + "\n")
+            failed_call = row["outcome"] in ("model_error", "crashed")
+            self.errors_in_a_row = self.errors_in_a_row + 1 if failed_call else 0
+            if self.errors_in_a_row >= 3:
+                self.stop = f"3 attempts in a row failed to run: {row['error'][:300]}"
+            if self.budget and sum(r["cost"] for r in self.rows) >= self.budget:
+                self.stop = f"the ${self.budget} budget is used up"
+
+    def save(self, total_tasks):
+        self.rows.sort(key=lambda r: (r["attempt"], r["task"]))
+        self.file.write_text("".join(json.dumps(r) + "\n" for r in self.rows), encoding="utf-8")
+        with open(self.run_dir / "results.csv", "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, FIELDS)
+            writer.writeheader()
+            writer.writerows(self.rows)
+        summary = summarize(self.rows, total_tasks)
+        (self.run_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        return summary
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("set", choices=SETS)
+    parser.add_argument("--repeat", type=int, default=1, help="attempts per task")
+    parser.add_argument("--only", nargs="*", default=[], help="run only these tasks")
+    parser.add_argument("--run-id", help="name of the results folder; reuse one to continue it")
+    parser.add_argument("--workers", type=int, default=1, help="tasks at the same time")
+    parser.add_argument("--cost-cap", type=float, default=0.10, help="dollars per attempt")
+    parser.add_argument("--budget", type=float, default=1.0, help="dollars for the whole run; 0 for no limit")
+    parser.add_argument("--time-limit", type=int, default=900, help="seconds per attempt")
+    parser.add_argument("--max-turns", type=int, default=60, help="model calls per attempt")
+    parser.add_argument("--fake", choices=("oracle", "idle"))
+    args = parser.parse_args()
+
+    from utils.config import Config
+    if not args.fake and not Config.OPENAI_API_KEY:
+        raise SystemExit("No API key. Set OPENROUTER_API_KEY in .env, or use --fake oracle to test the pipeline.")
+    if not args.fake and not Config.IS_OPENROUTER:
+        raise SystemExit("The runner needs OpenRouter: the cost limits rely on the cost it reports.")
+    model = "fake" if args.fake else Config.MODEL_ID
+
+    if model.endswith(":free") and args.workers > 1:
+        raise SystemExit("use --workers 1 with a free model, so attempts don't compete for its daily requests")
+
+    tasks = load_set(args.set, model)
+    unknown = set(args.only) - {t["id"] for t in tasks}
+    if unknown:
+        raise SystemExit(f"not in {args.set}: {', '.join(sorted(unknown))}")
+    tasks = [t for t in tasks if not args.only or t["id"] in args.only]
+
+    label = f"fake-{args.fake}" if args.fake else model.split("/")[-1]
+    run_id = args.run_id or f"{time.strftime('%Y%m%d-%H%M%S')}-{args.set}-{label}"
+    run_dir = RESULTS / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    commit = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=ROOT, capture_output=True, text=True)
+    config = {"set": args.set, "model": model, "commit": commit.stdout.strip(), "repeat": args.repeat,
+              "cost_cap": args.cost_cap, "time_limit": args.time_limit, "max_turns": args.max_turns,
+              "context_limit": Config.MODEL_CONTEXT_LIMIT, "temperature": Config.TEMPERATURE,
+              "provider_order": list(Config.PROVIDER_ORDER), "tasks": [t["id"] for t in tasks]}
+    config_file = run_dir / "config.json"
+    if config_file.exists():
+        old = json.loads(config_file.read_text(encoding="utf-8"))
+        changed = [k for k in config if k != "repeat" and old.get(k) != config[k]]
+        if changed:
+            raise SystemExit(f"run '{run_id}' used different settings ({', '.join(changed)}); pick a new --run-id")
+    config_file.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+
+    docker_env.ensure_image()
+    docker_env.ensure_runtime()
+    agent_src = run_dir / "agent"
+    docker_env.stage_agent(agent_src)
+    if args.set == "swebench":
+        import check_tasks
+        check_tasks.pull_images(tasks)
+
+    suite = Suite(run_dir, args.budget)
+    todo = [(t, n) for n in range(1, args.repeat + 1) for t in tasks if not suite.done(t["id"], n)]
+    print(f"{run_id}: {len(todo)} attempts to run ({len(suite.rows)} already done), model {model}")
+    fake_dir = None
+    if args.fake:
+        fake_dir = run_dir / "fake"
+        fake_dir.mkdir(exist_ok=True)
+        for t, n in todo:
+            (fake_dir / f"{t['id']}.{n}.json").write_text(json.dumps(fake_replies(t, args.fake)), encoding="utf-8")
+
+    waiting = []    # SWE-bench attempts, graded together at the end
+
+    def attempt_one(task, n, proxy):
+        if suite.stop:
+            return
+        if model.endswith(":free"):
+            left = free_requests_left(Config.OPENAI_API_KEY)
+            if left is not None and left <= args.max_turns:
+                suite.stop = (f"{left} free requests are left today and an attempt may need "
+                              f"{args.max_turns + 1}; the limit resets daily")
+                return
+        out = run_dir / task["id"] / str(n)
+        start = time.time()
+        try:
+            result = run_agent(task, f"{task['id']}.{n}", out, agent_src, proxy, args.time_limit, args.max_turns)
+        except Exception as e:
+            result = {"status": "crashed", "stats": {}, "patch_lines": 0, "error": str(e)}
+        seconds = round(time.time() - start, 1)
+        usage = proxy.usage(f"{task['id']}.{n}")
+        row = {"task": task["id"], "attempt": n, "outcome": "", "solved": False,
+               "cost": round(usage.get("cost", 0.0), 6), "prompt_tokens": usage.get("prompt_tokens", 0),
+               "completion_tokens": usage.get("completion_tokens", 0), "model_calls": usage.get("calls", 0),
+               "tool_calls": result["stats"].get("tool_calls", 0), "seconds": seconds,
+               "patch_lines": result["patch_lines"], "hosts": " ".join(usage.get("hosts", [])),
+               "error": (usage.get("last_error") or result.get("error") or "")[:500]}
+        capped = usage.get("capped", False)
+        if task["kind"] == "swebench" and result["status"] != "crashed":
+            row["outcome"] = "waiting"
+            waiting.append((row, result["status"], capped))
+            print(f"  ran     {task['id']} #{n}  ${row['cost']:.4f}  {seconds:.0f}s")
+            return
+        graded = "crashed"
+        if result["status"] != "crashed":
+            try:
+                _, graded = grade_local(task, out)
+            except Exception as e:
+                graded, row["error"] = "grader_error", str(e)[:500]
+        row["outcome"] = classify(result["status"], capped, result["patch_lines"] > 0, graded)
+        row["solved"] = row["outcome"] == "solved"
+        suite.add(row)
+        print(f"  {'SOLVED' if row['solved'] else 'failed'}  {task['id']} #{n}  {row['outcome']}"
+              f"  ${row['cost']:.4f}  {row['model_calls']} calls  {seconds:.0f}s", flush=True)
+
+    if todo:
+        with docker_env.Proxy(Config.OPENAI_BASE_URL, Config.OPENAI_API_KEY, model, args.cost_cap,
+                              Config.PROVIDER_ORDER, fake_dir) as proxy:
+            with ThreadPoolExecutor(max_workers=args.workers) as pool:
+                for f in [pool.submit(attempt_one, t, n, proxy) for t, n in todo]:
+                    f.result()
+    if waiting:
+        print(f"grading {len(waiting)} SWE-bench patches...")
+        verdicts = grade_swebench([w[0] for w in waiting], run_dir, run_id, args.workers)
+        for row, status, capped in waiting:
+            row["outcome"] = classify(status, capped, row["patch_lines"] > 0, verdicts[(row["task"], row["attempt"])])
+            row["solved"] = row["outcome"] == "solved"
+            suite.add(row)
+            print(f"  {'SOLVED' if row['solved'] else 'failed'}  {row['task']} #{row['attempt']}  {row['outcome']}")
+
+    summary = suite.save(len(tasks))
+    print_summary(summary)
+    if suite.stop:
+        print(f"Stopped early: {suite.stop}. Continue with --run-id {run_id}")
+    print(f"Details: results/{run_id}/")
+    return 1 if suite.stop else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
